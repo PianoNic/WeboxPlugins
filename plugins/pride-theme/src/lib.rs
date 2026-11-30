@@ -76,7 +76,7 @@ fn filled(th: &ThemeInfo) -> ThemeInfo {
 
 impl Plugin for Pride {
     const NAME: &'static str = "Pride Theme";
-    const AUTHOR: &'static str = "Webox examples";
+    const AUTHOR: &'static str = "Webox";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const DESCRIPTION: &'static str = env!("CARGO_PKG_DESCRIPTION");
     const EVENTS: &'static str = "i18n.strings";

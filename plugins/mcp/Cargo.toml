@@ -1,8 +1,8 @@
 [package]
 name = "collabhost_mcp"
-version = "1.0.2"
+version = "1.0.3"
 description = "Lets a local AI (Claude Code, Claude Desktop, LM Studio, any MCP client) read your Webex through Webox as MCP tools; sending only when allowed and confirmed."
-authors = ["Webox examples"]
+authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/mcp"
 edition.workspace = true
 license.workspace = true

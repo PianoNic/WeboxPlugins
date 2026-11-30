@@ -121,7 +121,7 @@ impl WebexMcp {
 
 impl Plugin for WebexMcp {
     const NAME: &'static str = "Webex MCP";
-    const AUTHOR: &'static str = "Webox examples";
+    const AUTHOR: &'static str = "Webox";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const DESCRIPTION: &'static str = env!("CARGO_PKG_DESCRIPTION");
     // Subscribing is what makes Webox keep the copy of spaces, people and messages that the read methods use; the event itself

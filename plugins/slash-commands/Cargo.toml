@@ -1,8 +1,8 @@
 [package]
 name = "collabhost_slash_commands"
-version = "1.6.2"
+version = "1.6.3"
 description = "Adds /shrug, /tableflip and /count, and turns :) into a smiley."
-authors = ["Webox examples"]
+authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/slash-commands"
 edition.workspace = true
 license.workspace = true

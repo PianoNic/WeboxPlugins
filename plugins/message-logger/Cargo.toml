@@ -1,8 +1,8 @@
 [package]
 name = "collabhost_message_logger"
-version = "1.2.2"
+version = "1.2.3"
 description = "Keeps deleted messages visible, marked as deleted, and shows the earlier versions of edited messages. Stored only on this computer."
-authors = ["Webox examples"]
+authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/message-logger"
 edition.workspace = true
 license.workspace = true

@@ -340,7 +340,7 @@ fn now_ms() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX
 
 impl Plugin for MessageLogger {
     const NAME: &'static str = "Message Logger";
-    const AUTHOR: &'static str = "Webox examples";
+    const AUTHOR: &'static str = "Webox";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const DESCRIPTION: &'static str = env!("CARGO_PKG_DESCRIPTION");
     const EVENTS: &'static str = "message.deleted message.edited message.menu message.menu_action space.menu space.menu_action message.edit_tag_clicked i18n.strings";

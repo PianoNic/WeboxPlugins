@@ -1,8 +1,8 @@
 [package]
 name = "collabhost_who_reacted"
-version = "1.0.2"
+version = "1.0.3"
 description = "Shows small avatars of the people who reacted next to each reaction, with their names on hover."
-authors = ["Webox examples"]
+authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/who-reacted"
 edition.workspace = true
 license.workspace = true
