@@ -6,164 +6,164 @@
   "plugins": [
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "Answers incoming messages in your own words: Claude Code, Codex, Cursor or your own endpoint imitates your writing style.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.auto-reply/1.0.3/linux-x86_64/libcollabhost_auto_reply.so",
-          "sha256": "a74dd7aab7b47b9c2af18437f5e8467b0e19a29448a103e28fd5923c414eb997",
-          "size": 648024
+          "file": "files/dev.webox.plugins.auto-reply/1.0.4/linux-x86_64/libcollabhost_auto_reply.so",
+          "sha256": "c56624e89d1644c5a75250965c58e198774bbe1c05ed19080569e466684d6735",
+          "size": 648040
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.auto-reply/1.0.3/windows-x86_64/collabhost_auto_reply.dll",
-          "sha256": "ba4668e4539cae888ec8c35e346a6ae5fa4711f39ee991217fd49807d0a8b0f0",
+          "file": "files/dev.webox.plugins.auto-reply/1.0.4/windows-x86_64/collabhost_auto_reply.dll",
+          "sha256": "f9ebdd47f6e51b33540d216a33edadc12539baff1d58c0256dc739c5f81b8d2b",
           "size": 549376
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/auto-reply",
       "name": "Auto Reply",
       "pkg": "dev.webox.plugins.auto-reply",
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "Lets a local AI (Claude Code, Claude Desktop, LM Studio, any MCP client) read your Webex through Webox as MCP tools; sending only when allowed and confirmed.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.mcp/1.0.2/linux-x86_64/libcollabhost_mcp.so",
-          "sha256": "2edac557b685c7c4383eb5c2c652ad7687d885744b38bd33c6531fa4f29703a3",
+          "file": "files/dev.webox.plugins.mcp/1.0.3/linux-x86_64/libcollabhost_mcp.so",
+          "sha256": "00c53937151373066a13f9dd2fddd056576be3280d2618ffb05a743de01f42d4",
           "size": 661232
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.mcp/1.0.2/windows-x86_64/collabhost_mcp.dll",
-          "sha256": "a24f85d6fda38d3c36ee6bca0399e7f0cdcf967c9a6161ea4d159b745c6884a1",
+          "file": "files/dev.webox.plugins.mcp/1.0.3/windows-x86_64/collabhost_mcp.dll",
+          "sha256": "8ddfe4fa03f99c64c89805c8f4a08a9ad8c68dc83e929eef8aa33995214c641d",
           "size": 542208
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/mcp",
       "name": "Webex MCP",
       "pkg": "dev.webox.plugins.mcp",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "Keeps deleted messages visible, marked as deleted, and shows the earlier versions of edited messages. Stored only on this computer.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.message-logger/1.2.2/linux-x86_64/libcollabhost_message_logger.so",
-          "sha256": "814d7cead8cdf3bf89831d2eaaab30508c6f7ff0fdf6fbca7d796ad12b33e454",
+          "file": "files/dev.webox.plugins.message-logger/1.2.3/linux-x86_64/libcollabhost_message_logger.so",
+          "sha256": "f5faf55df3c0e68611b9bdb7126cec741ce33a1b0d4db223277ad94688d317e7",
           "size": 565904
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.message-logger/1.2.2/windows-x86_64/collabhost_message_logger.dll",
-          "sha256": "4cb1fcd53316985233c34208fc593f989df39279820f0e0ef397d4c5097a9600",
+          "file": "files/dev.webox.plugins.message-logger/1.2.3/windows-x86_64/collabhost_message_logger.dll",
+          "sha256": "1ffea4c23b8ed64aeffb9bdc85727baea86f2ea85c4dee20644af9da3defe276",
           "size": 420864
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/message-logger",
       "name": "Message Logger",
       "pkg": "dev.webox.plugins.message-logger",
-      "version": "1.2.2"
+      "version": "1.2.3"
     },
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "Rainbow accents across Webox, in the colours of the Pride flag.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.pride-theme/1.6.2/linux-x86_64/libcollabhost_pride_theme.so",
-          "sha256": "bfa22b55726474d78af448775653ff11de0d1d68291d694440c1eb5e6336418a",
-          "size": 398424
+          "file": "files/dev.webox.plugins.pride-theme/1.6.3/linux-x86_64/libcollabhost_pride_theme.so",
+          "sha256": "bfa479baa8aa181ea6919adde8678799d3be249dd7d7dfd242afa4173f6a4800",
+          "size": 398408
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.pride-theme/1.6.2/windows-x86_64/collabhost_pride_theme.dll",
-          "sha256": "e78a4db1fe1017dc2c3257f0885b0f509e93d360f36f6946cfd4f0cef848293c",
+          "file": "files/dev.webox.plugins.pride-theme/1.6.3/windows-x86_64/collabhost_pride_theme.dll",
+          "sha256": "d052d6291e1f4d9a5e8d1fb587153836ea24e0bf0664f28b3854874b75e2df13",
           "size": 213504
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/pride-theme",
       "name": "Pride Theme",
       "pkg": "dev.webox.plugins.pride-theme",
-      "version": "1.6.2"
+      "version": "1.6.3"
     },
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "Adds /shrug, /tableflip and /count, and turns :) into a smiley.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.slash-commands/1.6.2/linux-x86_64/libcollabhost_slash_commands.so",
-          "sha256": "b5b0b0a9a189f816e303ae9dd45909debbe0d1f9b4087d9c0801c0dea14a2ae7",
+          "file": "files/dev.webox.plugins.slash-commands/1.6.3/linux-x86_64/libcollabhost_slash_commands.so",
+          "sha256": "bbe4ffd67ea101561df0b2c4cdb6ec52d42cfd6e16ea5f627f283f936facf6de",
           "size": 367984
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.slash-commands/1.6.2/windows-x86_64/collabhost_slash_commands.dll",
-          "sha256": "5a6c7fa3c4d01d7fbbaee75b936ce494f6de35b04e24fe05ffd23fcc5f00694a",
+          "file": "files/dev.webox.plugins.slash-commands/1.6.3/windows-x86_64/collabhost_slash_commands.dll",
+          "sha256": "86eb9b50e0c914787bf2a8851084f281f66d74ed0ba937ff92e06393d0bbf371",
           "size": 190976
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/slash-commands",
       "name": "Slash Commands",
       "pkg": "dev.webox.plugins.slash-commands",
-      "version": "1.6.2"
+      "version": "1.6.3"
     },
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "More camera options: a video file or a picture instead of the camera, a blurred or replaced background, mirror, brightness and contrast, a soft-focus face filter, your name on screen and a low-light boost. Everything runs on this computer.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.video/1.0.2/linux-x86_64/libcollabhost_video.so",
-          "sha256": "2df8082997f87f43641895c70131bb921dfb97492b5db4c466dd23f05f8884b7",
-          "size": 16917952
+          "file": "files/dev.webox.plugins.video/1.0.3/linux-x86_64/libcollabhost_video.so",
+          "sha256": "033cb37c68966287ecdd25609a36c6aa11e7b8fdee0c7851fb149a5ad770f2e5",
+          "size": 16917888
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.video/1.0.2/windows-x86_64/collabhost_video.dll",
-          "sha256": "8283c1857c9ef36ea69382a4d588cde7cac828dc343922904774cfa2f5331727",
-          "size": 18824192
+          "file": "files/dev.webox.plugins.video/1.0.3/windows-x86_64/collabhost_video.dll",
+          "sha256": "cb5941e6cca2080df6791cb27cf211e2c4886b56ea865fb875bce2b5e22aa246",
+          "size": 18823680
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/video",
       "name": "Video",
       "pkg": "dev.webox.plugins.video",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [
-        "Webox examples"
+        "Webox"
       ],
       "contract": "1.6",
       "description": "Shows small avatars of the people who reacted next to each reaction, with their names on hover.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.who-reacted/1.0.2/linux-x86_64/libcollabhost_who_reacted.so",
-          "sha256": "695349284387a8c42394572d8fdeadb5254c01017c737a57e21f833b996aceec",
-          "size": 464176
+          "file": "files/dev.webox.plugins.who-reacted/1.0.3/linux-x86_64/libcollabhost_who_reacted.so",
+          "sha256": "86e499f668c66ff489e3395fd334b5749e4783ccfef675f2c0da49a2f720eaab",
+          "size": 464192
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.who-reacted/1.0.2/windows-x86_64/collabhost_who_reacted.dll",
-          "sha256": "fb942a61af7cbf8664b349616ba1e9352992ef402d43a147df025857563706bb",
+          "file": "files/dev.webox.plugins.who-reacted/1.0.3/windows-x86_64/collabhost_who_reacted.dll",
+          "sha256": "5f32784c23bc06d641c832e63181a758fc93c9471636d049f326e1fee7b050fd",
           "size": 277504
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/who-reacted",
       "name": "Who Reacted",
       "pkg": "dev.webox.plugins.who-reacted",
-      "version": "1.0.2"
+      "version": "1.0.3"
     }
   ]
 }
