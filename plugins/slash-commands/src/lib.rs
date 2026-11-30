@@ -13,7 +13,7 @@ impl Default for SlashCommands {
 
 impl Plugin for SlashCommands {
     const NAME: &'static str = "Slash Commands";
-    const AUTHOR: &'static str = "Webox examples";
+    const AUTHOR: &'static str = "Webox";
     // Version and description come from Cargo.toml, the one place the repository index reads them from too.
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const DESCRIPTION: &'static str = env!("CARGO_PKG_DESCRIPTION");

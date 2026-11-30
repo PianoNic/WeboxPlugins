@@ -1,8 +1,8 @@
 [package]
 name = "collabhost_pride_theme"
-version = "1.6.2"
+version = "1.6.3"
 description = "Rainbow accents across Webox, in the colours of the Pride flag."
-authors = ["Webox examples"]
+authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/pride-theme"
 edition.workspace = true
 license.workspace = true

@@ -172,7 +172,7 @@ source = "git+https://github.com/PianoNic/Webox?branch=main#54213ce98fbde55afc5c
 
 [[package]]
 name = "collabhost_auto_reply"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "collabhost_mcp"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "collabhost_message_logger"
-version = "1.2.2"
+version = "1.2.3"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "collabhost_pride_theme"
-version = "1.6.2"
+version = "1.6.3"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "collabhost_slash_commands"
-version = "1.6.2"
+version = "1.6.3"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "collabhost_video"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ab_glyph",
  "collabhost-plugin-api",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "collabhost_who_reacted"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
