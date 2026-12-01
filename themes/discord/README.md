@@ -18,7 +18,8 @@ onto your own computer, into the theme's user-assets folder. Without them the th
 
 ## How it works
 
-The manifest sets `"layout": "webox:night-chat"` (Night Chat as the base) and `"userAssets": true`, and names the font
-and icons as `user:` files, for example `"microphone-regular": "user:icons/microphone.svg"`. Webox reads those from
+The manifest names Night Chat's layout (`"layout": "webox:night-chat"`, so it follows Webox's changes to it). It copies
+Night Chat's dark roles, density and presence dots, and adds Discord's colours. With `"userAssets": true` it names the
+font and icons as `user:` files, for example `"microphone-regular": "user:icons/microphone.svg"`. Webox reads those from
 `<config>/themes-user/dev.webox.themes.discord/`. A missing file is skipped, and Webox's own font or icon stays (Webox's
 docs/plugins.md, "User assets").

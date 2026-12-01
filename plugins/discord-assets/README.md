@@ -33,7 +33,7 @@ If Discord changes its web client so that something can't be found, the plugin s
 the gg sans font, weight 500: Discord changed its web client, so the importer needs an update") and changes nothing.
 If only some icons are missing, it imports the rest and names the missing ones; Webox's own icons stay in their place.
 
-Needs Webox 0.3.19 or newer (`themes.user_assets_dir`, `themes.reload`).
+Needs Webox 0.3.21 or newer (`themes.user_assets_dir`, `themes.reload`).
 
 ## Tests
 

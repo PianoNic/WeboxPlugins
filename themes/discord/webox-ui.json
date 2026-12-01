@@ -3,11 +3,16 @@
   "id": "dev.webox.themes.discord",
   "name": "Discord",
   "version": "1.0.0",
-  "minWebox": "0.3.19",
+  "minWebox": "0.3.21",
   "description": "Night Chat's layout in Discord's dark colours. For Discord's gg sans font and icons, install the Discord Assets Importer plugin and press \"Import Discord assets\": it downloads them from Discord's public web client onto this computer. This theme and Webox don't include them; without them the theme uses Webox's own font and icons.",
-  "authors": ["Webox"],
+  "authors": [
+    "Webox"
+  ],
   "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/themes/discord",
   "layout": "webox:night-chat",
+  "extends": "MomentumDark",
+  "density": "compact",
+  "presence": "dots",
   "userAssets": true,
   "tokens": {
     "mainList-indicator": "#5865F2",
@@ -24,6 +29,11 @@
     "theme-gradient-dialog-secondary-0-background": "#1A1A1E"
   },
   "values": {
+    "card.radius": 0,
+    "space_list.width": 303,
+    "space_list.width.min": 192,
+    "space_list.width.max": 360,
+    "conversation.width.min": 480,
     "chat_header.call_button.background": "#23A55A",
     "chat_header.share_button.background": "#5865F2",
     "message_list.jump_button.background": "#5865F2",
@@ -72,5 +82,36 @@
     "apps-regular": "user:icons/apps.svg",
     "alert-regular": "user:icons/bell.svg",
     "cancel_16": "user:icons/x-small.svg"
+  },
+  "dark": {
+    "roles": {
+      "win": "#121214",
+      "win_b": "#121214",
+      "top": "#121214",
+      "card": "#121214",
+      "card_b": "#121214",
+      "conv": "#1A1A1E",
+      "conv_b": "#1A1A1E",
+      "composer": "#222327",
+      "text1": "#EFEFF1",
+      "text2": "#96979E",
+      "accent": "#6E7BF2",
+      "unread": "#6E7BF2",
+      "focus": "#6E7BF2",
+      "link": "#8C97F5",
+      "selected": "#97979F @ 20%",
+      "hover": "#97979F @ 12%",
+      "pill": "#97979F @ 12%",
+      "rail_sel": "#97979F @ 20%",
+      "tab_on": "#97979F @ 20%",
+      "search": "#202024",
+      "toast_bg": "#2C2D32",
+      "sep": "#97979F @ 12%",
+      "outline": "#97979F @ 12%",
+      "green": "#45A366",
+      "badge": "#E5484D",
+      "banner_a": "#1A1A1E",
+      "banner_b": "#1A1A1E"
+    }
   }
 }

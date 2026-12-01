@@ -13,7 +13,7 @@ repository.workspace = true
 name = "Discord Assets Importer"
 pkg = "dev.webox.plugins.discord-assets"
 # themes.user_assets_dir / themes.reload
-min-webox = "0.3.19"
+min-webox = "0.3.21"
 
 [lib]
 crate-type = ["cdylib"]
