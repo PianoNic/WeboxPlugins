@@ -19,7 +19,7 @@
 
 [Webox](https://github.com/PianoNic/Webox) can be extended with native plugins: slash commands, message filters, colour themes. A plugin can have its own settings, which Webox shows on the plugin's page. This repository holds the official ones, one crate per plugin, in a single Cargo workspace.
 
-On every push to `main`, CI builds every plugin for Windows and Linux, hashes the binaries and publishes them, together with an index, to the [`repo`](https://github.com/PianoNic/WeboxPlugins/tree/repo) branch. Webox reads that index, lists the plugins under **Settings > Plugins > Available**, and installs, updates and removes them without a restart. This works like extension repositories in Aniyomi.
+On every push to `main`, CI builds every plugin for Windows and Linux, zips every theme, hashes the files and publishes them, together with an index, to the [`repo`](https://github.com/PianoNic/WeboxPlugins/tree/repo) branch. Webox reads that index, lists the plugins under **Settings > Plugins > Available**, and installs, updates and removes them without a restart. This works like extension repositories in Aniyomi.
 
 ## Plugins
 
@@ -30,6 +30,15 @@ On every push to `main`, CI builds every plugin for Windows and Linux, hashes th
 | [Video](plugins/video) | More camera options: a video file or a picture instead of the camera, the background blurred or replaced by a picture or a looping video (person segmentation on the CPU), mirror, brightness and contrast, a soft-focus face filter, your name as a lower third, a low-light boost. Everything runs on this computer. Needs a Webox with `camera.filter`. |
 | [Pride Theme](plugins/pride-theme) | Webox in the colours of a Pride flag: accents, a wash behind rail and header, rainbow card rims, a flag band on the rail, avatar rings, rainbow toggles, scrollbars and send button, confetti when sending, a June "Happy Pride!". Eight flags (Rainbow, Progress Pride, Trans, Bi, Lesbian, Pan, Non-binary, Ace); every decoration is a switch. Text stays readable (WCAG AA) on every theme, dark and light. |
 | [Who Reacted](plugins/who-reacted) | Small avatars of the people who reacted next to each reaction, then "+N", names on hover. Settings: on/off, how many, size, hide your own. |
+| [Discord Assets Importer](plugins/discord-assets) | "Import Discord assets" downloads Discord's gg sans font and icons from Discord's public web client onto your computer, for the Discord theme. Webox and this repository don't include them. |
+
+## Themes
+
+Themes are data only: a manifest and the files it names, no code. They show up under **Settings > Themes**.
+
+| Theme | What it looks like |
+| --- | --- |
+| [Discord](themes/discord) | Night Chat's layout in Discord's dark colours with its blurple `#5865F2`. With the Discord Assets Importer it also uses Discord's font and icons, downloaded onto your computer. The theme itself contains no Discord files. |
 
 ## Installing
 
