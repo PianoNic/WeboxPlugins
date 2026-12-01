@@ -1,0 +1,28 @@
+[package]
+name = "collabhost_discord_assets"
+version = "1.0.0"
+description = "Imports Discord's gg sans font and icons for the Discord theme. It downloads them from Discord's public web client onto this computer; Webox and this plugin don't include them."
+authors = ["Webox"]
+homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/discord-assets"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# What the repository index says about this plugin (docs: CONTRIBUTING.md).
+[package.metadata.webox]
+name = "Discord Assets Importer"
+pkg = "dev.webox.plugins.discord-assets"
+# themes.user_assets_dir / themes.reload
+min-webox = "0.3.21"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+collabhost-plugin-api.workspace = true
+serde_json = "1"
+sha2 = "0.10"
+# https only, no cookie store (the "cookies" feature stays off)
+ureq = "2"
+# WOFF2 -> TrueType in Rust (MIT; brotli-decompressor: BSD-3-Clause / MIT)
+wuff = { version = "0.2", default-features = false, features = ["brotli"] }

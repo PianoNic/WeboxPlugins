@@ -138,6 +138,15 @@ Use a conventional commit title in the past tense, e.g. `feat: added My Plugin`.
 Linux. After the merge it appears in every Webox under **Available** within a day, or right away after
 **Update**.
 
+## Adding a theme
+
+A theme is a folder `themes/<name>/` with a `webox-ui.json` manifest and the files it names (Webox's `docs/plugins.md`,
+"Themes"). It holds no code. `cargo run -p xtask -- check` checks its id, version, name and description, and
+`webox --lint-ui themes/<name>` checks everything else. The index step zips the folder (without `README.md`) and lists it
+with `"kind": "theme"`. Bump `version` in the manifest for every change, as for plugins. Never commit files the theme may
+not ship: a theme can name such files as `user:` paths (`"userAssets": true`), which something on the user's computer
+fills, like [Discord Assets Importer](plugins/discord-assets) does for [Discord](themes/discord).
+
 ## Updating a plugin
 
 Change the code, **bump `version`** in its Cargo.toml (semver: patch for fixes, minor for features), and open a pull

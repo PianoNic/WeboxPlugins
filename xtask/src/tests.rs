@@ -11,6 +11,33 @@ fn built(platform: &str, pkg: &str, version: &str, contract: &str) -> Built {
 }
 
 #[test]
+fn themes_are_read_checked_and_zipped_the_same_way_every_time() {
+    let d = std::env::temp_dir().join(format!("xtask-themes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let put = |rel: &str, s: &str| { let p = d.join(rel); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, s).unwrap(); };
+    put("b/webox-ui.json", r#"{"schema":"webox-ui/1","id":"dev.webox.themes.b","name":"B","version":"1.2.0","minWebox":"0.3.19","description":"d","authors":["Webox"]}"#);
+    put("b/README.md", "not packed");
+    put("b/icons/x.svg", "<svg/>");
+    let t = theme::read(&d).unwrap();
+    assert_eq!((t.len(), t[0].pkg.as_str(), t[0].min_webox.as_deref()), (1, "dev.webox.themes.b", Some("0.3.19")));
+    assert_eq!(theme::files(&t[0].dir).unwrap().iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["icons/x.svg", "webox-ui.json"]);
+    let z = theme::zip(&t[0].dir).unwrap();
+    assert_eq!(z, theme::zip(&t[0].dir).unwrap(), "deterministic");
+    assert!(z.starts_with(b"PK\x03\x04") && z.windows(4).any(|w| w == b"PK\x05\x06"));
+    let e = theme_entry(&t[0], "files/dev.webox.themes.b/1.2.0/any/b.zip", "ab", 3);
+    assert_eq!((e["kind"].as_str(), e["files"]["any"]["size"].as_u64(), e["minWebox"].as_str()), (Some("theme"), Some(3), Some("0.3.19")));
+    assert!(e.get("contract").is_none());
+    // Broken manifests are refused.
+    put("c/webox-ui.json", r#"{"schema":"webox-ui/1","id":"Bad","name":"C","version":"1.0.0","description":"d"}"#);
+    assert!(theme::read(&d).is_err());
+    put("c/webox-ui.json", r#"{"schema":"webox-ui/1","id":"dev.webox.themes.b","name":"C","version":"1.0.0","description":"d"}"#);
+    assert!(theme::read(&d).unwrap_err().contains("twice"));
+    let _ = std::fs::remove_dir_all(&d);
+    // The repository's own themes are valid.
+    theme::read(&theme::root()).unwrap();
+}
+
+#[test]
 fn index_merges_platforms() {
     let idx = build_index(&[meta("dev.webox.b", "1.0.0"), meta("dev.webox.a", "2.0.0")],
         &[built("windows-x86_64", "dev.webox.a", "2.0.0", "1.1"), built("linux-x86_64", "dev.webox.a", "2.0.0", "1.1"), built("linux-x86_64", "dev.webox.b", "1.0.0", "1.0")]).unwrap();
