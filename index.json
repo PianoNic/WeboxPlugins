@@ -18,7 +18,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.auto-reply/1.0.4/windows-x86_64/collabhost_auto_reply.dll",
-          "sha256": "f9ebdd47f6e51b33540d216a33edadc12539baff1d58c0256dc739c5f81b8d2b",
+          "sha256": "2f75fa8987b8512880d55046cdd03aa08d20083fb633bf6379e03205ab2393ff",
           "size": 549376
         }
       },
@@ -26,6 +26,30 @@
       "name": "Auto Reply",
       "pkg": "dev.webox.plugins.auto-reply",
       "version": "1.0.4"
+    },
+    {
+      "authors": [
+        "Webox"
+      ],
+      "contract": "1.6",
+      "description": "Imports Discord's gg sans font and icons for the Discord theme. It downloads them from Discord's public web client onto this computer; Webox and this plugin don't include them.",
+      "files": {
+        "linux-x86_64": {
+          "file": "files/dev.webox.plugins.discord-assets/1.0.0/linux-x86_64/libcollabhost_discord_assets.so",
+          "sha256": "88eeea673731211bf627cf2487c47e0b7c40e303c3d095101984dab2b7b5aef5",
+          "size": 2827440
+        },
+        "windows-x86_64": {
+          "file": "files/dev.webox.plugins.discord-assets/1.0.0/windows-x86_64/collabhost_discord_assets.dll",
+          "sha256": "ac273ae1d3f470e3d28f2388bb29113039dfba3fc67846d34dce309e97daf48a",
+          "size": 2633216
+        }
+      },
+      "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/discord-assets",
+      "minWebox": "0.3.21",
+      "name": "Discord Assets Importer",
+      "pkg": "dev.webox.plugins.discord-assets",
+      "version": "1.0.0"
     },
     {
       "authors": [
@@ -41,7 +65,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.mcp/1.0.3/windows-x86_64/collabhost_mcp.dll",
-          "sha256": "8ddfe4fa03f99c64c89805c8f4a08a9ad8c68dc83e929eef8aa33995214c641d",
+          "sha256": "90ccc6a92c26502238ef6b83c8c5e383e6b599b976349357e89455c9dedda2a4",
           "size": 542208
         }
       },
@@ -64,7 +88,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.message-logger/1.2.3/windows-x86_64/collabhost_message_logger.dll",
-          "sha256": "1ffea4c23b8ed64aeffb9bdc85727baea86f2ea85c4dee20644af9da3defe276",
+          "sha256": "6012a1a782c8cce5eb1e9aac4affe35352cded087050009a85cc20a2ebe294ad",
           "size": 420864
         }
       },
@@ -87,7 +111,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.pride-theme/1.6.3/windows-x86_64/collabhost_pride_theme.dll",
-          "sha256": "d052d6291e1f4d9a5e8d1fb587153836ea24e0bf0664f28b3854874b75e2df13",
+          "sha256": "8d25f9e3830fd6d2a6ab65c0da55ab1fcb52a8bff19f1cb0230d5dbce2e3c857",
           "size": 213504
         }
       },
@@ -110,7 +134,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.slash-commands/1.6.3/windows-x86_64/collabhost_slash_commands.dll",
-          "sha256": "86eb9b50e0c914787bf2a8851084f281f66d74ed0ba937ff92e06393d0bbf371",
+          "sha256": "3d6a3493b19fa3186cd2530998b6695a2aac7c4733d851bb8218ec425d698ee8",
           "size": 190976
         }
       },
@@ -128,12 +152,12 @@
       "files": {
         "linux-x86_64": {
           "file": "files/dev.webox.plugins.video/1.0.3/linux-x86_64/libcollabhost_video.so",
-          "sha256": "033cb37c68966287ecdd25609a36c6aa11e7b8fdee0c7851fb149a5ad770f2e5",
-          "size": 16917888
+          "sha256": "9ec831af197c1b67269f6089b0267edf4182d52e308cf64e561ff3af5e03c37f",
+          "size": 16917856
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.video/1.0.3/windows-x86_64/collabhost_video.dll",
-          "sha256": "cb5941e6cca2080df6791cb27cf211e2c4886b56ea865fb875bce2b5e22aa246",
+          "sha256": "1780fd7e3244d70a98d1908c0695fbbfcf8a43513be2716562546ad3fb5b23c1",
           "size": 18823680
         }
       },
@@ -156,7 +180,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.who-reacted/1.0.3/windows-x86_64/collabhost_who_reacted.dll",
-          "sha256": "5f32784c23bc06d641c832e63181a758fc93c9471636d049f326e1fee7b050fd",
+          "sha256": "74b14fd51c9bda9854d3d28acbfd8b9095a3ba593646ade74ab74e9da34b3f95",
           "size": 277504
         }
       },
@@ -164,6 +188,25 @@
       "name": "Who Reacted",
       "pkg": "dev.webox.plugins.who-reacted",
       "version": "1.0.3"
+    },
+    {
+      "authors": [
+        "Webox"
+      ],
+      "description": "Night Chat's layout in Discord's dark colours. For Discord's gg sans font and icons, install the Discord Assets Importer plugin and press \"Import Discord assets\": it downloads them from Discord's public web client onto this computer. This theme and Webox don't include them; without them the theme uses Webox's own font and icons.",
+      "files": {
+        "any": {
+          "file": "files/dev.webox.themes.discord/1.0.0/any/discord.zip",
+          "sha256": "697b0a5ace69e42e9c7dbf2af5e623665f14eca4654aec7f63768700d35141cd",
+          "size": 4504
+        }
+      },
+      "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/themes/discord",
+      "kind": "theme",
+      "minWebox": "0.3.21",
+      "name": "Discord",
+      "pkg": "dev.webox.themes.discord",
+      "version": "1.0.0"
     }
   ]
 }
