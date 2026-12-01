@@ -145,7 +145,7 @@ A theme is a folder `themes/<name>/` with a `webox-ui.json` manifest and the fil
 `webox --lint-ui themes/<name>` checks everything else. The index step zips the folder (without `README.md`) and lists it
 with `"kind": "theme"`. Bump `version` in the manifest for every change, as for plugins. Never commit files the theme may
 not ship: a theme can name such files as `user:` paths (`"userAssets": true`), which something on the user's computer
-fills, like [Discord Assets Importer](plugins/discord-assets) does for [Discord](themes/discord).
+fills, like Webox does for its built-in Discord theme.
 
 ## Updating a plugin
 
