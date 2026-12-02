@@ -1,0 +1,31 @@
+Advanced Player	Erweiterter Player
+Plays YouTube links in Webox's own video player and downloads them, through an ArgonFetch server.	Spielt YouTube-Links im eigenen Videoplayer von Webox ab und lädt sie herunter, über einen ArgonFetch-Server.
+Download	Herunterladen
+Download video	Video herunterladen
+This Webox version is too old for the Advanced Player: videos play and download as before. Please update Webox.	Diese Webox-Version ist zu alt für den erweiterten Player: Videos werden wie bisher abgespielt. Bitte Webox aktualisieren.
+This server address is not allowed: it must start with https:// and name a public server.	Diese Serveradresse ist nicht erlaubt: Sie muss mit https:// beginnen und einen öffentlichen Server nennen.
+The ArgonFetch server is switched off or its address is not allowed (see the plugin's settings).	Der ArgonFetch-Server ist ausgeschaltet oder seine Adresse ist nicht erlaubt (siehe Einstellungen des Plugins).
+Too many downloads at once. Wait for one to finish.	Zu viele Downloads gleichzeitig. Bitte warten, bis einer fertig ist.
+ArgonFetch server	ArgonFetch-Server
+The server that finds and delivers the videos. It gets a video's link only when you press play or download that video, and nothing else: no Webex data, no sign-in, no name. Webox never asks it in advance. Without it, videos play in YouTube's own player.	Der Server, der die Videos findet und liefert. Er erhält den Link eines Videos nur, wenn Sie bei diesem Video auf Abspielen oder Herunterladen drücken, und sonst nichts: keine Webex-Daten, keine Anmeldung, keinen Namen. Webox fragt ihn nie im Voraus. Ohne ihn werden Videos im Player von YouTube abgespielt.
+Use the server	Server verwenden
+Off: videos play in YouTube's own player and there is no download.	Aus: Videos werden im Player von YouTube abgespielt, Herunterladen gibt es nicht.
+Server address	Serveradresse
+An https:// address of an ArgonFetch server. The default is the one its developers host. Empty turns it off.	Eine https://-Adresse eines ArgonFetch-Servers. Vorgabe ist der Server, den die Entwickler betreiben. Leer schaltet ihn aus.
+The server found no video behind this link.	Der Server hat hinter diesem Link kein Video gefunden.
+The server can't deliver this video.	Der Server kann dieses Video nicht liefern.
+The server has too many requests right now. Try again later.	Der Server hat gerade zu viele Anfragen. Bitte später noch einmal versuchen.
+The server couldn't fetch the video.	Der Server konnte das Video nicht abrufen.
+The server is updating itself. Try again in a moment.	Der Server aktualisiert sich gerade. Bitte gleich noch einmal versuchen.
+The server answered with error {status}.	Der Server hat mit Fehler {status} geantwortet.
+The server's address or a redirect of it is not allowed.	Die Adresse des Servers oder eine Weiterleitung ist nicht erlaubt.
+The server can't be reached.	Der Server ist nicht erreichbar.
+The server offers nothing Webox can play.	Der Server bietet nichts an, was Webox abspielen kann.
+Audio only, {quality}	Nur Ton, {quality}
+Looking for downloads…	Downloads werden gesucht…
+Download failed: {e}	Download fehlgeschlagen: {e}
+Saved: {name}	Gespeichert: {name}
+The file can't be written: {e}	Die Datei kann nicht geschrieben werden: {e}
+The connection was lost.	Die Verbindung ist abgebrochen.
+The file is too large.	Die Datei ist zu groß.
+The server sent something other than the chosen file.	Der Server hat etwas anderes als die gewählte Datei geschickt.

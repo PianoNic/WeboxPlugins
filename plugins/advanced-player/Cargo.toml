@@ -1,0 +1,27 @@
+[package]
+name = "collabhost_advanced_player"
+version = "0.1.0"
+description = "Plays YouTube links in Webox's own video player and downloads them, through an ArgonFetch server."
+authors = ["Webox"]
+homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/advanced-player"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# What the repository index says about this plugin (docs: CONTRIBUTING.md).
+[package.metadata.webox]
+name = "Advanced Player"
+pkg = "dev.webox.plugins.advanced-player"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+collabhost-plugin-api.workspace = true
+serde_json = "1"
+# HTTPS to the ArgonFetch server; rustls directly for the connector that lets `stop` close open connections (net.rs).
+ureq = "2.12"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "0.26"
+url = "2"
