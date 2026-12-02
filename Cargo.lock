@@ -195,6 +195,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "collabhost_outnote"
+version = "0.1.0"
+dependencies = [
+ "collabhost-plugin-api",
+ "serde_json",
+]
+
+[[package]]
 name = "collabhost_pride_theme"
 version = "1.6.3"
 dependencies = [

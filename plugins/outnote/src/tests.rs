@@ -1,0 +1,42 @@
+use super::*;
+
+#[test]
+fn every_text_has_a_german_one() {
+    let s = OutNote::default().settings().unwrap().to_json();
+    // The texts the plugin and the bridge show: the quoted ones that start with a capital and end in a full stop.
+    let shown = |src: &'static str| src.lines().filter(|l| !l.trim_start().starts_with(['/', '#', '.']) && !l.contains("\"\"\""))
+        .flat_map(|l| l.split('"')).filter(|x| x.contains(' ') && x.ends_with('.') && x.starts_with(|c: char| c.is_uppercase() || c.is_ascii_digit()) && !x.contains('('))
+        .collect::<Vec<_>>();
+    let mut more = shown(include_str!("bridge.py"));
+    assert!(more.len() >= 8, "{more:?}");
+    more.extend(shown(include_str!("lib.rs")));
+    more.extend(["OutNote", "Sign in to Microsoft Teams", "2. Enter this code: {code}", "Getting a code from Microsoft…", "Microsoft Teams refused the request ({n}).",
+        "Python 3.11 or newer with OutNote {v} was not found. Install it with: {cmd}"]);
+    assert_eq!(i18n::untranslated(&s, &more), Vec::<String>::new());
+}
+
+#[test]
+fn the_bridge_may_only_say_what_it_is_for() {
+    assert_eq!(say(r#"{"event":"hello"}"#), Some(Event::Hello));
+    assert_eq!(say(r#"{"event":"call","method":"chats.spaces","args":{"a":1}}"#), Some(Event::Call { method: "chats.spaces".into(), args: json!({ "a": 1 }) }));
+    for no in [r#"{"event":"call","method":"space.send","args":{}}"#, r#"{"event":"call","method":"ui.dispatch","args":{}}"#, r#"{"event":"x"}"#, "{}", "not json", ""] { assert_eq!(say(no), None, "{no}"); }
+    assert_eq!(say(r#"{"event":"sent","id":"s1"}"#), Some(Event::Sent { id: "s1".into(), error: String::new() }));
+    assert_eq!(say(r#"{"event":"status","text":"Microsoft Teams refused the request ({n}).","n":403,"error":true}"#),
+        Some(Event::Status { text: "Microsoft Teams refused the request (403).".into(), error: true }));
+}
+
+#[test]
+fn the_pins_agree() {
+    let b = include_str!("bridge.py");
+    assert!(b.contains(&format!("VERSION = \"{OUTNOTE}\"")) && b.contains(&format!("TOKEN_FILE = \"{TOKEN_FILE}\"")));
+    assert!(install_command().ends_with("-m pip install outnote==2.3.1"));
+}
+
+#[test]
+fn off_or_not_signed_in_nothing_runs() {
+    let mut p = OutNote::default();
+    assert_eq!(p.settings_action("signin").as_deref(), Some("Please turn the plugin on first."));
+    assert_eq!(p.on_event("chats.send", r#"{"space":"c","id":"s1","text":"x"}"#), None);
+    assert!(p.bridge.is_none());
+    p.stop();
+}
