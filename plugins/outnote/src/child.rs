@@ -318,6 +318,11 @@ mod tests {
             match rx.recv_timeout(Duration::from_secs(20)) { Ok(v) if want(&v) => return v, Ok(_) => {}, Err(RecvTimeoutError::Timeout) => panic!("the bridge said nothing more"), Err(e) => panic!("{e}") }
         }
     }
+    /// Nothing the bridge did bound a socket to an address other than the loopback one (the stand-in OutNote notes any in
+    /// listened.txt): such a socket makes Windows ask to let the bridge through its firewall.
+    fn listened_on_nothing(dir: &Path) {
+        if let Ok(l) = std::fs::read_to_string(dir.join("listened.txt")) { panic!("the bridge bound a socket to {}", l.trim()) }
+    }
     fn ended(c: &mut Child) {
         let end = Instant::now() + Duration::from_secs(10);
         while c.try_wait().unwrap().is_none() { assert!(Instant::now() < end, "still running"); std::thread::sleep(Duration::from_millis(10)); }
@@ -338,6 +343,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("outnote-token")).unwrap(), "fake");
         drop(stdin);
         ended(&mut c);
+        listened_on_nothing(dir);
 
         std::fs::remove_file(dir.join("outnote-token")).unwrap();
         let (mut c, mut stdin, rx) = open(&mut cmd(), dir);
@@ -392,6 +398,7 @@ mod tests {
         let end = Instant::now() + Duration::from_secs(10);
         while c.try_wait().unwrap().is_none() { assert!(Instant::now() < end, "still running"); std::thread::sleep(Duration::from_millis(10)); }
         reader.join().unwrap();
+        listened_on_nothing(dir);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

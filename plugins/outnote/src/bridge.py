@@ -52,15 +52,49 @@ try:
     import entrance._browser
     from entrance import LoginFailed, TokenError
     from outnote import GraphError
+    import curl_cffi
+    import curl_cffi.requests
+    import wreq
+    import wreq.blocking
 except Exception:  # noqa: BLE001 - not installed, another version, or broken
     if SELF_TEST:
         raise
     raise SystemExit(0) from None  # without a "hello": the plugin tries the next Python
 
-if SELF_TEST:
-    import curl_cffi  # noqa: F401 - the native modules load, or this fails
-    import wreq  # noqa: F401
 
+def system_dns():
+    """Names are looked up by the system, never by a resolver of the bridge's own, so nothing in it binds a port on all
+    addresses and Windows never asks to let it through its firewall. Left alone, wreq (every request OutNote and entrance make,
+    and the live connection) looks names up with hickory, which binds a UDP socket on 0.0.0.0 at a random port for each query,
+    and curl_cffi (the sign-in's token request) with c-ares, which binds on 0.0.0.0 as well. wreq is told to use the system's
+    resolver. curl is given the addresses the system found for the host it is sent to, and its own resolver is held to the
+    loopback address (it still asks, for a record the request does without, and gets no answer there)."""
+    import socket
+    from urllib.parse import urlsplit
+
+    opt = curl_cffi.CurlOpt
+    loopback = {opt.DNS_SERVERS: b"127.0.0.1:9", opt.DNS_LOCAL_IP4: b"127.0.0.1", opt.DNS_LOCAL_IP6: b"::1"}
+    client, request = wreq.blocking.Client, curl_cffi.requests.Session.request
+
+    def wreq_client(**kw):
+        kw.setdefault("dns_options", wreq.DnsOptions(system_dns=True))
+        return client(**kw)
+
+    def curl_request(self, method, url, *a, **kw):
+        u = urlsplit(url)
+        port = u.port or (443 if u.scheme in ("https", "wss") else 80)
+        found = sorted({ai[4][0] for ai in socket.getaddrinfo(u.hostname, port, type=socket.SOCK_STREAM)})
+        addresses = ",".join(f"[{ip}]" if ":" in ip else ip for ip in found)
+        self.curl_options = {**self.curl_options, **loopback, opt.RESOLVE: [f"{u.hostname}:{port}:{addresses}"]}
+        return request(self, method, url, *a, **kw)
+
+    wreq.blocking.Client = wreq_client
+    curl_cffi.requests.Session.request = curl_request
+
+
+system_dns()
+
+if SELF_TEST:
     print(json.dumps({"bridge": VERSION, "outnote": version("outnote"), "python": sys.version.split()[0]}), flush=True)
     raise SystemExit(0)
 

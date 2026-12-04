@@ -1,9 +1,24 @@
 """Stand-in for the OutNote library (tests only): made-up chats, nothing leaves the machine."""
 
 import re
+import socket
 import time
 from html import unescape
 from types import SimpleNamespace
+
+_bind = socket.socket.bind
+
+
+def _loopback_only(self, address):
+    """Anything in the bridge that binds a socket to an address other than the loopback one would make Windows ask to let it
+    through its firewall: noted in listened.txt, which the tests fail on."""
+    if address[0] not in ("127.0.0.1", "::1"):
+        with open("listened.txt", "a", encoding="utf-8") as f:
+            f.write(f"{address[0]}:{address[1]}\n")
+    return _bind(self, address)
+
+
+socket.socket.bind = _loopback_only
 
 ANNA, ME = {"id": "u1", "displayName": "Anna Berg"}, {"id": "me", "displayName": "Me"}
 
@@ -53,6 +68,9 @@ class Note:
         return message("sent-1", ME, text)
 
     def listen(self):
+        import wreq.blocking
+
+        wreq.blocking.Client().websocket("wss://trouter.teams.microsoft.com/")  # as OutNote's live connection does
         return Live()
 
 
@@ -81,6 +99,9 @@ def authenticate(interactive, cookies, frt_store):
 
     assert interactive == "always" and cookies is None
     entrance._browser.browser_login("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=x&state=s")
+    from curl_cffi import requests
+
+    requests.Session().post("https://localhost/token", data={})  # the token request, here to a host found without a network
     with open(frt_store, "w", encoding="utf-8") as f:
         f.write("fake")
     return Note()
