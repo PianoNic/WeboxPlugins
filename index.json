@@ -18,7 +18,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.advanced-player/0.1.0/windows-x86_64/collabhost_advanced_player.dll",
-          "sha256": "f1e937fb5891ae4d829819627e4830700b81247b5364d1cc07db9350b38037bd",
+          "sha256": "c35aab6e9077addb06271cc29d23a2d52ff2a828b400f748f73f106dfe0dfa0c",
           "size": 2566144
         }
       },
@@ -42,7 +42,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.auto-reply/1.0.4/windows-x86_64/collabhost_auto_reply.dll",
-          "sha256": "42baf5b6d2498e8597a3bc560e71570511a68d2105d852f6271c4b12f9ca63cf",
+          "sha256": "3fa6238c7a99c7190bae57fb4833c3e025d817f613c4a8e72541978702e03471",
           "size": 549376
         }
       },
@@ -65,7 +65,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.mcp/1.0.3/windows-x86_64/collabhost_mcp.dll",
-          "sha256": "d30a78a379d59589c5b82da82a5ea0ec43632121bf29d3bb340eb35c4c6b1e54",
+          "sha256": "1a920ad0b6bf59133ab08ee6752358dba66783c605e104a3aabd825c2dd7d4da",
           "size": 542208
         }
       },
@@ -88,7 +88,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.message-logger/1.2.3/windows-x86_64/collabhost_message_logger.dll",
-          "sha256": "443585c77ec77128a735531dc8bbcdd4f5ed198592b8c9c4b379aa17d4830848",
+          "sha256": "62a6442a597e43307aa2c0f9fbd91f24f5890d3560e76a333842c6431b68af74",
           "size": 420864
         }
       },
@@ -105,21 +105,21 @@
       "description": "Your Microsoft Teams chats in Webox: read and write text chats, with new messages as they arrive, through the OutNote library.",
       "files": {
         "linux-x86_64": {
-          "file": "files/dev.webox.plugins.outnote/0.2.0/linux-x86_64/libcollabhost_outnote.so",
-          "sha256": "191ac27544ce3264eb010385f6a42da112e9151bdb13eb37e3bb9e967e67e832",
-          "size": 19895568
+          "file": "files/dev.webox.plugins.outnote/0.2.1/linux-x86_64/libcollabhost_outnote.so",
+          "sha256": "15656c5f3030f4bf10cbf5534de6cbf5c6db7aba8d4bc29d7e23c1b2f5c2f6a7",
+          "size": 19900480
         },
         "windows-x86_64": {
-          "file": "files/dev.webox.plugins.outnote/0.2.0/windows-x86_64/collabhost_outnote.dll",
-          "sha256": "db0df835df4db97e56c86725d5bba186349cc1216e6ac000bbbb5947d1577fea",
-          "size": 18368000
+          "file": "files/dev.webox.plugins.outnote/0.2.1/windows-x86_64/collabhost_outnote.dll",
+          "sha256": "91268d4fe90db1e4285daa7d22e2f66738fdcdf6163640b3ffc063e19bfa30be",
+          "size": 18373120
         }
       },
       "homepage": "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/outnote",
       "minWebox": "0.4.0",
       "name": "OutNote",
       "pkg": "dev.webox.plugins.outnote",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "authors": [
@@ -135,7 +135,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.pride-theme/1.6.3/windows-x86_64/collabhost_pride_theme.dll",
-          "sha256": "1c9d0637c3f794876c894b674f12fd06899551a37c4e7756ee7a8319d70bfad6",
+          "sha256": "222f687292a424b892ee2e75fd031c7c613384afea23c6733fb4888094dded4d",
           "size": 213504
         }
       },
@@ -158,7 +158,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.slash-commands/1.6.3/windows-x86_64/collabhost_slash_commands.dll",
-          "sha256": "1d5dfde06c1cadabefde17300fc1c9ac54552c67d0ebff88fc8aa896a516d50b",
+          "sha256": "93a9431ba93f6e16b1acb9ab202e6870e484a2d309c38a1ead9fed7082717e27",
           "size": 190976
         }
       },
@@ -181,7 +181,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.video/1.0.3/windows-x86_64/collabhost_video.dll",
-          "sha256": "1efcd27460d26f0f4576e5d8f78131b5f381595c1fdf97cb83fe3212b5b6b6fc",
+          "sha256": "7eb7555a09ef98c7dc66241b805f81f34589bfa59d98e20c77b3271b6ac686d7",
           "size": 18823168
         }
       },
@@ -204,7 +204,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.who-reacted/1.0.3/windows-x86_64/collabhost_who_reacted.dll",
-          "sha256": "cd4d07b567a924a65bcedea145a240f472c200ca4568c3a10f7d1dab9d47e0d9",
+          "sha256": "42c6f14731c5fd1d872e5b16bf573456f78966180b54a06025fbd25bfbbb73f9",
           "size": 277504
         }
       },
