@@ -51,7 +51,7 @@ pub fn is_identity(lut: &[u8; 256]) -> bool { lut.iter().enumerate().all(|(i, &v
 
 pub fn apply_lut(img: &mut Img, lut: &[u8; 256]) {
     par_rows(img, |b, _| for y in 0..b.h {
-        for p in b.row(y).chunks_exact_mut(4) { p[0] = lut[p[0] as usize]; p[1] = lut[p[1] as usize]; p[2] = lut[p[2] as usize]; }
+        for p in b.row(y).as_chunks_mut::<4>().0.iter_mut() { p[0] = lut[p[0] as usize]; p[1] = lut[p[1] as usize]; p[2] = lut[p[2] as usize]; }
     });
 }
 
@@ -83,7 +83,7 @@ pub fn mirror(img: &mut Img) {
         let mut tmp = vec![0u8; b.w * 4];
         for y in 0..b.h {
             let r = b.row(y);
-            for (o, p) in tmp.chunks_exact_mut(4).zip(r.chunks_exact(4).rev()) { o.copy_from_slice(p); }
+            for (o, p) in tmp.as_chunks_mut::<4>().0.iter_mut().zip(r.as_chunks::<4>().0.iter().rev()) { o.copy_from_slice(p); }
             r.copy_from_slice(&tmp);
         }
     });
@@ -105,8 +105,8 @@ impl Small {
             // whole k x k boxes only (a ragged right / bottom edge of fewer than k pixels is left out)
             for y in sy * k..sy * k + k {
                 let row = &img.px[y * img.stride..y * img.stride + w * k * 4];
-                for (a, blk) in acc.chunks_exact_mut(3).zip(row.chunks_exact(k * 4)) {
-                    for p in blk.chunks_exact(4) { a[0] += p[0] as u32; a[1] += p[1] as u32; a[2] += p[2] as u32; }
+                for (a, blk) in acc.as_chunks_mut::<3>().0.iter_mut().zip(row.chunks_exact(k * 4)) {
+                    for p in blk.as_chunks::<4>().0.iter() { a[0] += p[0] as u32; a[1] += p[1] as u32; a[2] += p[2] as u32; }
                 }
             }
             for (o, a) in out.iter_mut().zip(&acc) { *o = (a / n) as u8; }
@@ -124,7 +124,7 @@ impl Small {
         }
     }
     /// Bilinear sampling positions for a frame `fw` x `fh` scaled onto this one: (index, next index, weight 0..256) per column / row.
-    pub fn grid(&self, fw: usize, fh: usize) -> (Vec<(usize, usize, u32)>, Vec<(usize, usize, u32)>) { (axis(fw, self.w), axis(fh, self.h)) }
+    pub fn grid(&self, fw: usize, fh: usize) -> (Axis, Axis) { (axis(fw, self.w), axis(fh, self.h)) }
 }
 
 /// Running-sum box blur of radius `r` along each row of an RGB image `w` wide (edges repeat the outermost pixel).
@@ -133,7 +133,7 @@ fn box_rows(src: &[u8], dst: &mut [u8], w: usize, r: usize) {
     for (s, o) in src.chunks_exact(w * 3).zip(dst.chunks_exact_mut(w * 3)) {
         let at = |i: usize, c: usize| s[i.min(w - 1) * 3 + c] as u32;
         let mut sum = [0u32; 3];
-        for c in 0..3 { sum[c] = (0..=r).map(|i| at(i, c)).sum::<u32>() + at(0, c) * r as u32; }
+        for (c, s) in sum.iter_mut().enumerate() { *s = (0..=r).map(|i| at(i, c)).sum::<u32>() + at(0, c) * r as u32; }
         for i in 0..w {
             for c in 0..3 { o[i * 3 + c] = (sum[c] / d) as u8; sum[c] = sum[c] + at(i + r + 1, c) - at(i.saturating_sub(r), c); }
         }
@@ -153,8 +153,11 @@ fn box_cols(src: &[u8], dst: &mut [u8], n: usize, h: usize, r: usize) {
     }
 }
 
+/// Per output position: (source index, next source index, weight 0..256).
+pub type Axis = Vec<(usize, usize, u32)>;
+
 /// Bilinear positions mapping `big` samples onto `small` ones.
-pub fn axis(big: usize, small: usize) -> Vec<(usize, usize, u32)> {
+pub fn axis(big: usize, small: usize) -> Axis {
     let s = small as f32 / big as f32;
     (0..big).map(|x| {
         let f = ((x as f32 + 0.5) * s - 0.5).clamp(0.0, (small - 1) as f32);
@@ -181,11 +184,11 @@ pub fn soften(img: &mut Img, amount: f32, mask: Option<(&[u8], usize, usize)>) {
             vrow(&s.px, s.w * 3, ys[y0 + y], &mut line);
             hline::<3>(&line, &xs, &mut brow);
             if let Some((m, mw, _)) = mask { vrow(m, mw, my[y0 + y], &mut mline); hline::<1>(&mline, &mx, &mut mrow); }
-            for ((p, b), &m) in band.row(y).chunks_exact_mut(4).zip(brow.chunks_exact(3)).zip(&mrow) {
+            for ((p, b), &m) in band.row(y).as_chunks_mut::<4>().0.iter_mut().zip(brow.as_chunks::<3>().0.iter()).zip(&mrow) {
                 let k = a * m as u32 / 255;
                 // edge-preserving: the more the pixel differs from its surroundings, the less it is smoothed
                 let diff = (luma(p[0], p[1], p[2]) as i32 - luma(b[0], b[1], b[2]) as i32).unsigned_abs();
-                let k = k * 32u32.saturating_sub(diff) >> 5;
+                let k = (k * 32u32.saturating_sub(diff)) >> 5;
                 for c in 0..3 { p[c] = ((p[c] as u32 * (256 - k) + b[c] as u32 * k) >> 8) as u8; }
             }
         }
@@ -201,7 +204,7 @@ fn vrow(px: &[u8], n: usize, (y0, y1, fy): (usize, usize, u32), out: &mut [u32])
 /// The horizontal half of the bilinear scaling: a `vrow` line of `CH` channels to one full-width output row.
 #[inline]
 fn hline<const CH: usize>(line: &[u32], xs: &[(usize, usize, u32)], out: &mut [u8]) {
-    for (o, &(x0, x1, fx)) in out.chunks_exact_mut(CH).zip(xs) {
+    for (o, &(x0, x1, fx)) in out.as_chunks_mut::<CH>().0.iter_mut().zip(xs) {
         let (a, b) = (&line[x0 * CH..x0 * CH + CH], &line[x1 * CH..x1 * CH + CH]);
         for c in 0..CH { o[c] = ((a[c] * (256 - fx) + b[c] * fx) >> 16) as u8; }
     }
@@ -232,7 +235,7 @@ pub fn composite(img: &mut Img, mask: &[u8], mw: usize, mh: usize, behind: &Behi
             let bg: &[u8] = match (behind, &grid) {
                 (Behind::Blur(s), Some((xs, ys))) => {
                     vrow(&s.px, s.w * 3, ys[fy], &mut line);
-                    for (o, &(x0, x1, fx)) in brow.chunks_exact_mut(4).zip(xs.iter()) {
+                    for (o, &(x0, x1, fx)) in brow.as_chunks_mut::<4>().0.iter_mut().zip(xs.iter()) {
                         for c in 0..3 { o[c] = ((line[x0 * 3 + c] * (256 - fx) + line[x1 * 3 + c] * fx) >> 16) as u8; }
                     }
                     &brow
@@ -240,7 +243,7 @@ pub fn composite(img: &mut Img, mask: &[u8], mw: usize, mh: usize, behind: &Behi
                 (Behind::Picture(b), _) => &b[fy * w * 4..(fy + 1) * w * 4],
                 _ => return,
             };
-            for ((p, b), &a) in band.row(y).chunks_exact_mut(4).zip(bg.chunks_exact(4)).zip(&mrow) {
+            for ((p, b), &a) in band.row(y).as_chunks_mut::<4>().0.iter_mut().zip(bg.as_chunks::<4>().0.iter()).zip(&mrow) {
                 if a == 255 { continue; }
                 let (a, na) = (a as u32, 255 - a as u32);
                 for c in 0..3 { p[c] = ((p[c] as u32 * a + b[c] as u32 * na + 127) / 255) as u8; }
@@ -314,7 +317,7 @@ mod tests {
     #[test]
     fn bands_cover_every_row_once() {
         let (mut v, stride) = frame(8, 131, |x, y| [x as u8, y as u8, 0]);
-        par_rows(&mut Img { w: 8, h: 131, stride, px: &mut v }, |b, y0| for y in 0..b.h { for p in b.row(y).chunks_exact_mut(4) { assert_eq!(p[1] as usize, y0 + y); p[2] += 1; } });
+        par_rows(&mut Img { w: 8, h: 131, stride, px: &mut v }, |b, y0| for y in 0..b.h { for p in b.row(y).as_chunks_mut::<4>().0.iter_mut() { assert_eq!(p[1] as usize, y0 + y); p[2] += 1; } });
         assert!((0..131).all(|y| (0..8).all(|x| at(&v, stride, x, y)[2] == 1)));
         mirror(&mut Img { w: 8, h: 131, stride, px: &mut v });
         assert_eq!(at(&v, stride, 0, 130), [7, 130, 1]);
