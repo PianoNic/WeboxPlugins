@@ -1,10 +1,15 @@
 # The bridge between the OutNote plugin and the OutNote library (https://github.com/PianoNic/OutNote): JSON lines on stdin
-# (commands) and stdout (what to show). Run as `python -E -P -X utf8 -u -c <this file>` in the plugin's data folder; ends when
-# stdin does. Nothing is written but OutNote's own token file, and errors carry no message text, names or tokens.
+# (commands) and stdout (what to show). Runs frozen (one executable with OutNote and its dependencies, see frozen/) or as
+# `python -E -P -X utf8 -u -c <this file>`, in the plugin's data folder; ends when stdin does. Nothing is written but OutNote's
+# own token file, and errors carry no message text, names or tokens.
+#
+# `--version` (frozen only) loads OutNote and every native module it uses, prints {"bridge", "outnote", "python"} and exits:
+# the self-test CI runs on the executable. It reads nothing and asks no one.
 import sys
 
 VERSION = "2.3.1"
 TOKEN_FILE = "outnote-token"
+SELF_TEST = sys.argv[1:] == ["--version"] and getattr(sys, "frozen", False)
 
 import json  # noqa: E402
 import os  # noqa: E402
@@ -12,6 +17,9 @@ import threading  # noqa: E402
 import time  # noqa: E402
 
 _out = threading.Lock()
+# UTF-8 both ways, whatever started the bridge.
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
 
 
 def emit(event, **data):
@@ -37,7 +45,16 @@ try:
     from entrance import DeviceCodeError, TokenError
     from outnote import GraphError
 except Exception:  # noqa: BLE001 - not installed, another version, or broken
+    if SELF_TEST:
+        raise
     raise SystemExit(0) from None  # without a "hello": the plugin tries the next Python
+
+if SELF_TEST:
+    import curl_cffi  # noqa: F401 - the native modules load, or this fails
+    import wreq  # noqa: F401
+
+    print(json.dumps({"bridge": VERSION, "outnote": version("outnote"), "python": sys.version.split()[0]}), flush=True)
+    raise SystemExit(0)
 
 import re  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
