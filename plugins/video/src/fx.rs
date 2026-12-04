@@ -124,7 +124,7 @@ impl Small {
         }
     }
     /// Bilinear sampling positions for a frame `fw` x `fh` scaled onto this one: (index, next index, weight 0..256) per column / row.
-    pub fn grid(&self, fw: usize, fh: usize) -> (Vec<(usize, usize, u32)>, Vec<(usize, usize, u32)>) { (axis(fw, self.w), axis(fh, self.h)) }
+    pub fn grid(&self, fw: usize, fh: usize) -> (Axis, Axis) { (axis(fw, self.w), axis(fh, self.h)) }
 }
 
 /// Running-sum box blur of radius `r` along each row of an RGB image `w` wide (edges repeat the outermost pixel).
@@ -133,7 +133,7 @@ fn box_rows(src: &[u8], dst: &mut [u8], w: usize, r: usize) {
     for (s, o) in src.chunks_exact(w * 3).zip(dst.chunks_exact_mut(w * 3)) {
         let at = |i: usize, c: usize| s[i.min(w - 1) * 3 + c] as u32;
         let mut sum = [0u32; 3];
-        for c in 0..3 { sum[c] = (0..=r).map(|i| at(i, c)).sum::<u32>() + at(0, c) * r as u32; }
+        for (c, s) in sum.iter_mut().enumerate() { *s = (0..=r).map(|i| at(i, c)).sum::<u32>() + at(0, c) * r as u32; }
         for i in 0..w {
             for c in 0..3 { o[i * 3 + c] = (sum[c] / d) as u8; sum[c] = sum[c] + at(i + r + 1, c) - at(i.saturating_sub(r), c); }
         }
@@ -153,8 +153,11 @@ fn box_cols(src: &[u8], dst: &mut [u8], n: usize, h: usize, r: usize) {
     }
 }
 
+/// Per output position: (source index, next source index, weight 0..256).
+pub type Axis = Vec<(usize, usize, u32)>;
+
 /// Bilinear positions mapping `big` samples onto `small` ones.
-pub fn axis(big: usize, small: usize) -> Vec<(usize, usize, u32)> {
+pub fn axis(big: usize, small: usize) -> Axis {
     let s = small as f32 / big as f32;
     (0..big).map(|x| {
         let f = ((x as f32 + 0.5) * s - 0.5).clamp(0.0, (small - 1) as f32);
@@ -185,7 +188,7 @@ pub fn soften(img: &mut Img, amount: f32, mask: Option<(&[u8], usize, usize)>) {
                 let k = a * m as u32 / 255;
                 // edge-preserving: the more the pixel differs from its surroundings, the less it is smoothed
                 let diff = (luma(p[0], p[1], p[2]) as i32 - luma(b[0], b[1], b[2]) as i32).unsigned_abs();
-                let k = k * 32u32.saturating_sub(diff) >> 5;
+                let k = (k * 32u32.saturating_sub(diff)) >> 5;
                 for c in 0..3 { p[c] = ((p[c] as u32 * (256 - k) + b[c] as u32 * k) >> 8) as u8; }
             }
         }

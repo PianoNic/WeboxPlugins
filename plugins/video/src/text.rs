@@ -87,7 +87,7 @@ mod tests {
         let mut px = vec![128u8; w * h * 4];
         let l = Label::new("Anna Muster", h, w).expect("label");
         assert!(l.fits("Anna Muster", h) && !l.fits("Anna", h) && !l.fits("Anna Muster", 720));
-        assert!(l.alpha.iter().any(|&a| a == 255), "solid glyph pixels");
+        assert!(l.alpha.contains(&255), "solid glyph pixels");
         l.draw(&mut Img { w, h, stride: w * 4, px: &mut px });
         let lum = |x: usize, y: usize| px[(y * w + x) * 4] as u32;
         // the top half stays untouched, the bar darkens, the text is white

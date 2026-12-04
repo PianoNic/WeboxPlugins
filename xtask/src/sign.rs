@@ -15,7 +15,8 @@
 //!      carries `index.min.json.minisig`.
 //!   3. In the Webox repository, set `OFFICIAL_PUBLIC_KEY` in src/extras/plugin_repo/sign.rs to the second line of
 //!      webox-plugins.pub and release Webox.
-//!   Keep webox-plugins.key offline and backed up; never commit it.
+//!
+//! Keep webox-plugins.key offline and backed up; never commit it.
 use std::path::Path;
 
 /// The index files Webox may read, signed in this order.
