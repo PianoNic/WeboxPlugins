@@ -1,6 +1,6 @@
 [package]
 name = "collabhost_outnote"
-version = "0.1.0"
+version = "0.2.0"
 description = "Your Microsoft Teams chats in Webox: read and write text chats, with new messages as they arrive, through the OutNote library."
 authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/outnote"
