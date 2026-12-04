@@ -111,7 +111,10 @@ pub fn resolve(net: &Net, server: &str, link: &str) -> Result<Media, String> {
 
 /// The qualities for the player (muxed or plain MP4 up to 1080p, which is what Webox shows at most) and which one to start with:
 /// the best one that is not huge. The sound comes from the M4A track when there is one (AAC, which every platform decodes).
-pub fn playable(m: &Media) -> Option<(Vec<(&Rendition, Option<&Rendition>)>, usize)> {
+/// A picture and, when it is apart, its sound.
+pub type Pair<'a> = (&'a Rendition, Option<&'a Rendition>);
+
+pub fn playable(m: &Media) -> Option<(Vec<Pair<'_>>, usize)> {
     let sound = m.audio.iter().filter(|a| a.ext == "m4a").max_by_key(|a| a.bytes);
     let v: Vec<_> = m.video.iter().filter(|r| r.ext == "mp4" && r.height <= 1080).map(|r| (r, sound)).collect();
     if v.is_empty() { return None; }

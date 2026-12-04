@@ -50,7 +50,12 @@ fn source(id: &str, r: Result<&argon::Media, String>, save: bool) -> Value {
     match r.and_then(|m| argon::playable(m).ok_or_else(|| t("The server offers nothing Webox can play."))) {
         Err(e) => json!({ "id": id, "error": e }),
         Ok((list, selected)) => {
-            let q: Vec<Value> = list.iter().map(|(v, a)| { let mut q = json!({ "label": v.label, "video": v.url }); if v.bytes > 0 { q["bytes"] = v.bytes.into(); } if let Some(a) = a { q["audio"] = a.url.clone().into(); } q }).collect();
+            let q: Vec<Value> = list.iter().map(|(v, a)| {
+                let mut q = json!({ "label": v.label, "video": v.url });
+                if v.bytes > 0 { q["bytes"] = v.bytes.into(); }
+                if let Some(a) = a { q["audio"] = a.url.clone().into(); }
+                q
+            }).collect();
             let buttons = if save { json!([{ "id": "download", "label": "Download", "icon": "download-regular" }]) } else { json!([]) };
             json!({ "id": id, "qualities": q, "selected": selected, "buttons": buttons })
         }
