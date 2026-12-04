@@ -1,15 +1,10 @@
 OutNote	OutNote
 Microsoft Teams	Microsoft Teams
-Python	Python
 Shows your Teams text chats in Webox. You sign in on Microsoft's own page with a code; the plugin never asks for your password.	Zeigt Ihre Teams-Textchats in Webox. Sie melden sich mit einem Code auf der Seite von Microsoft an; das Plugin fragt nie nach Ihrem Passwort.
 Sign in	Anmelden
 Shows a code and opens Microsoft's sign-in page.	Zeigt einen Code und öffnet die Anmeldeseite von Microsoft.
 Sign out	Abmelden
 Deletes the saved sign-in from this computer.	Löscht die gespeicherte Anmeldung von diesem Computer.
-The plugin uses the OutNote library, which needs Python 3.11 or newer. It installs nothing by itself.	Das Plugin nutzt die OutNote-Bibliothek, die Python 3.11 oder neuer braucht. Es installiert nichts von selbst.
-The Python that has OutNote (a full path). Empty: the system's Python.	Das Python mit OutNote (voller Pfad). Leer: das Python des Systems.
-Copy the install command	Installationsbefehl kopieren
-Puts the command that installs OutNote on the clipboard.	Legt den Befehl, der OutNote installiert, in die Zwischenablage.
 Sign in to Microsoft Teams	Bei Microsoft Teams anmelden
 1. Open {uri} in your browser.	1. Öffnen Sie {uri} im Browser.
 2. Enter this code: {code}	2. Geben Sie diesen Code ein: {code}
@@ -33,3 +28,8 @@ The sign-in code has expired. Start again.	Der Anmeldecode ist abgelaufen. Bitte
 Microsoft refused the sign-in.	Microsoft hat die Anmeldung abgelehnt.
 Not signed in to Microsoft Teams.	Nicht bei Microsoft Teams angemeldet.
 The live connection to Microsoft Teams ended. Turn the plugin off and on again.	Die Live-Verbindung zu Microsoft Teams wurde beendet. Schalten Sie das Plugin aus und wieder ein.
+Advanced	Erweitert
+OutNote is built into the plugin; there is nothing to install.	OutNote ist im Plugin enthalten; es muss nichts installiert werden.
+Use my own Python	Eigenes Python verwenden
+Only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1. Empty: the built-in one.	Nur um ein anderes OutNote auszuprobieren: der volle Pfad eines Python 3.11 oder neuer mit OutNote 2.3.1. Leer: das eingebaute.
+The built-in OutNote could not be set up in the plugin's folder.	Das eingebaute OutNote konnte im Ordner des Plugins nicht eingerichtet werden.

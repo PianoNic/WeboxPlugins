@@ -1,6 +1,7 @@
 //! OutNote: Microsoft Teams text chats in Webox, through the OutNote library (https://github.com/PianoNic/OutNote).
 //!
-//! The library runs in a Python child process (bridge.py, child.rs), started only while signed in or signing in. Webox shows the
+//! The library runs in a child process (bridge.py, child.rs): a frozen executable with Python and OutNote built into this plugin,
+//! so nothing has to be installed. It is started only while signed in or signing in. Webox shows the
 //! chats through its `chats.*` methods and events. The sign-in is Microsoft's device code; the plugin never sees a password, and
 //! the token is kept only in OutNote's own file in the plugin's folder (`plugin.data_dir`).
 mod child;
@@ -26,8 +27,10 @@ fn install_command() -> String { format!("{} -m pip install outnote=={OUTNOTE}",
 #[derive(Debug, PartialEq)]
 pub(crate) enum Event {
     Hello,
-    /// No Python with the pinned OutNote.
+    /// No Python with the pinned OutNote (a build without the frozen bridge, or "Use my own Python").
     NoPython,
+    /// The frozen bridge could not be written or does not match its hash.
+    Broken,
     /// The bridge ended.
     Ended,
     Code { uri: String, code: String },
@@ -64,6 +67,7 @@ impl Webox {
         match e {
             Event::Hello => {}
             Event::Ended => self.call("chats.status", json!({ "text": t("OutNote is not running."), "error": true })),
+            Event::Broken => self.0.toast(&t("The built-in OutNote could not be set up in the plugin's folder.")),
             Event::NoPython => self.0.toast(&t("Python 3.11 or newer with OutNote {v} was not found. Install it with: {cmd}").replace("{v}", OUTNOTE).replace("{cmd}", &install_command())),
             Event::Code { uri, code } => {
                 let text = [t("1. Open {uri} in your browser."), t("2. Enter this code: {code}"), t("3. Sign in with your Microsoft account.")].join("\n");
@@ -135,9 +139,8 @@ impl Plugin for OutNote {
             .section("Microsoft Teams", "Shows your Teams text chats in Webox. You sign in on Microsoft's own page with a code; the plugin never asks for your password.")
             .button("signin", "Sign in", "Shows a code and opens Microsoft's sign-in page.")
             .button("signout", "Sign out", "Deletes the saved sign-in from this computer.")
-            .section("Python", "The plugin uses the OutNote library, which needs Python 3.11 or newer. It installs nothing by itself.")
-            .text("python", "Python", "The Python that has OutNote (a full path). Empty: the system's Python.", "")
-            .button("install", "Copy the install command", "Puts the command that installs OutNote on the clipboard."))
+            .section("Advanced", "OutNote is built into the plugin; there is nothing to install.")
+            .text("python", "Use my own Python", "Only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1. Empty: the built-in one.", ""))
     }
     fn settings_changed(&mut self, v: &Values) { self.python = v.text("python").unwrap_or("").to_string(); }
     fn settings_action(&mut self, id: &str) -> Option<String> {
@@ -154,7 +157,6 @@ impl Plugin for OutNote {
                     _ => t("Signed out of Microsoft Teams on this computer."),
                 }
             }
-            "install" => { host.call("clipboard.write", &json!({ "text": install_command() }).to_string()); install_command() }
             _ => return None,
         })
     }
