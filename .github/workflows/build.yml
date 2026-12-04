@@ -84,6 +84,8 @@ jobs:
           for p in $starter $(pgrep -P $starter); do grep -H VmRSS /proc/$p/status; done
           head -1 idle/out.txt
           exec 3>&-; wait; echo "ended after stdin EOF"; rm -rf in idle
+
+      - name: Check plugin metadata
         run: cargo run -p xtask -- check
 
       # Clippy is clean too; on pull requests it stays that way.
