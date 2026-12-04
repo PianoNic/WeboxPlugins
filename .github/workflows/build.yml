@@ -25,6 +25,10 @@ jobs:
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # Compiler warnings fail pull requests (`cargo test` covers the tests, `cargo build --release` the plugins without them).
+    # Not the push to main, whose build is published: a publish must not fail because a newer compiler brings a new lint.
+    env:
+      RUSTFLAGS: ${{ github.event_name == 'pull_request' && '-D warnings' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +54,7 @@ jobs:
       - name: Collect binaries and hashes
         run: cargo run --release -p xtask -- collect --platform ${{ matrix.platform }} --out dist
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: plugins-${{ matrix.platform }}
           path: dist
@@ -74,7 +78,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: plugins-*
           path: dist
