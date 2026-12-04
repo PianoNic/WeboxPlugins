@@ -31,6 +31,7 @@ On every push to `main`, CI builds every plugin for Windows and Linux, zips ever
 | [Pride Theme](plugins/pride-theme) | Webox in the colours of a Pride flag: accents, a wash behind rail and header, rainbow card rims, a flag band on the rail, avatar rings, rainbow toggles, scrollbars and send button, confetti when sending, a June "Happy Pride!". Eight flags (Rainbow, Progress Pride, Trans, Bi, Lesbian, Pan, Non-binary, Ace); every decoration is a switch. Text stays readable (WCAG AA) on every theme, dark and light. |
 | [Who Reacted](plugins/who-reacted) | Small avatars of the people who reacted next to each reaction, then "+N", names on hover. Settings: on/off, how many, size, hide your own. |
 | [OutNote](plugins/outnote) | Your Microsoft Teams text chats in Webox, through the [OutNote](https://github.com/PianoNic/OutNote) library: read, write, new messages as they arrive. Needs Python 3.11 or newer with OutNote, and a Webox with `chats.spaces`. |
+| [Advanced Player](plugins/advanced-player) | YouTube links play in Webox's own player (quality, full screen, the theme's look) and can be downloaded as video or sound, through an [ArgonFetch](https://github.com/PianoNic/ArgonFetch) server. The server gets a video's link only when you press play or download. Settings: the server address and an off switch. Needs a Webox with `video.play`. |
 
 ## Themes
 
