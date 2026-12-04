@@ -1,23 +1,12 @@
 OutNote	OutNote
 Microsoft Teams	Microsoft Teams
-Python	Python
-Shows your Teams text chats in Webox. You sign in on Microsoft's own page with a code; the plugin never asks for your password.	Zeigt Ihre Teams-Textchats in Webox. Sie melden sich mit einem Code auf der Seite von Microsoft an; das Plugin fragt nie nach Ihrem Passwort.
 Sign in	Anmelden
-Shows a code and opens Microsoft's sign-in page.	Zeigt einen Code und öffnet die Anmeldeseite von Microsoft.
 Sign out	Abmelden
 Deletes the saved sign-in from this computer.	Löscht die gespeicherte Anmeldung von diesem Computer.
-The plugin uses the OutNote library, which needs Python 3.11 or newer. It installs nothing by itself.	Das Plugin nutzt die OutNote-Bibliothek, die Python 3.11 oder neuer braucht. Es installiert nichts von selbst.
-The Python that has OutNote (a full path). Empty: the system's Python.	Das Python mit OutNote (voller Pfad). Leer: das Python des Systems.
-Copy the install command	Installationsbefehl kopieren
-Puts the command that installs OutNote on the clipboard.	Legt den Befehl, der OutNote installiert, in die Zwischenablage.
 Sign in to Microsoft Teams	Bei Microsoft Teams anmelden
-1. Open {uri} in your browser.	1. Öffnen Sie {uri} im Browser.
-2. Enter this code: {code}	2. Geben Sie diesen Code ein: {code}
-3. Sign in with your Microsoft account.	3. Melden Sie sich mit Ihrem Microsoft-Konto an.
 OutNote is not running.	OutNote läuft nicht.
 Signed in to Microsoft Teams.	Bei Microsoft Teams angemeldet.
 You are already signed in.	Sie sind bereits angemeldet.
-Getting a code from Microsoft…	Code wird von Microsoft geholt…
 Signed out of Microsoft Teams on this computer.	Auf diesem Computer von Microsoft Teams abgemeldet.
 The saved sign-in could not be deleted.	Die gespeicherte Anmeldung konnte nicht gelöscht werden.
 Please turn the plugin on first.	Bitte schalten Sie das Plugin zuerst ein.
@@ -28,8 +17,20 @@ Microsoft Teams refused the request ({n}).	Microsoft Teams hat die Anfrage abgel
 No connection to Microsoft Teams.	Keine Verbindung zu Microsoft Teams.
 Something went wrong in OutNote.	In OutNote ist etwas schiefgelaufen.
 The Microsoft sign-in has expired. Sign in again on the plugin's settings page.	Die Microsoft-Anmeldung ist abgelaufen. Melden Sie sich auf der Einstellungsseite des Plugins erneut an.
-The sign-in was declined.	Die Anmeldung wurde abgelehnt.
-The sign-in code has expired. Start again.	Der Anmeldecode ist abgelaufen. Bitte neu beginnen.
 Microsoft refused the sign-in.	Microsoft hat die Anmeldung abgelehnt.
 Not signed in to Microsoft Teams.	Nicht bei Microsoft Teams angemeldet.
 The live connection to Microsoft Teams ended. Turn the plugin off and on again.	Die Live-Verbindung zu Microsoft Teams wurde beendet. Schalten Sie das Plugin aus und wieder ein.
+Advanced	Erweitert
+OutNote is built into the plugin; there is nothing to install.	OutNote ist im Plugin enthalten; es muss nichts installiert werden.
+Use my own Python	Eigenes Python verwenden
+Only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1. Empty: the built-in one.	Nur um ein anderes OutNote auszuprobieren: der volle Pfad eines Python 3.11 oder neuer mit OutNote 2.3.1. Leer: das eingebaute.
+The built-in OutNote could not be set up in the plugin's folder.	Das eingebaute OutNote konnte im Ordner des Plugins nicht eingerichtet werden.
+Shows your Teams text chats in Webox. You sign in on Microsoft's own page in your browser; the plugin never sees your password.	Zeigt Ihre Teams-Textchats in Webox. Sie melden sich auf der Seite von Microsoft in Ihrem Browser an; das Plugin sieht Ihr Passwort nie.
+Opens Microsoft's sign-in page in your browser.	Öffnet die Anmeldeseite von Microsoft in Ihrem Browser.
+Address after sign-in	Adresse nach der Anmeldung
+Paste the whole address of the empty Microsoft page the sign-in ends on. It is used once, then cleared.	Fügen Sie die ganze Adresse der leeren Microsoft-Seite ein, auf der die Anmeldung endet. Sie wird einmal verwendet und dann gelöscht.
+Opening Microsoft's sign-in page in your browser…	Die Anmeldeseite von Microsoft wird im Browser geöffnet…
+1. Sign in on Microsoft's page in your browser. If it did not open, open this address: {uri}	1. Melden Sie sich auf der Seite von Microsoft in Ihrem Browser an. Falls sie sich nicht geöffnet hat, öffnen Sie diese Adresse: {uri}
+2. At the end the browser shows an empty Microsoft page. Its address holds a one-time sign-in code, not your password.	2. Am Ende zeigt der Browser eine leere Microsoft-Seite. Ihre Adresse enthält einen einmaligen Anmeldecode, nicht Ihr Passwort.
+3. Copy the whole address from the address bar and paste it into "Address after sign-in" on this plugin's settings page.	3. Kopieren Sie die ganze Adresse aus der Adressleiste und fügen Sie sie auf der Einstellungsseite dieses Plugins in „Adresse nach der Anmeldung“ ein.
+Microsoft says:	Microsoft meldet:

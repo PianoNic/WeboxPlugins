@@ -1,0 +1,4 @@
+# The OutNote bridge and what freezes it. Compile the lock with:
+#   uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes --only-binary :all: -o requirements.txt
+outnote==2.3.1
+pyinstaller==6.22.3

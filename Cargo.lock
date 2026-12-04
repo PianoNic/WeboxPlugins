@@ -219,6 +219,7 @@ version = "0.1.0"
 dependencies = [
  "collabhost-plugin-api",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

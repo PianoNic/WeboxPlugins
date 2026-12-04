@@ -1,8 +1,11 @@
 //! OutNote: Microsoft Teams text chats in Webox, through the OutNote library (https://github.com/PianoNic/OutNote).
 //!
-//! The library runs in a Python child process (bridge.py, child.rs), started only while signed in or signing in. Webox shows the
-//! chats through its `chats.*` methods and events. The sign-in is Microsoft's device code; the plugin never sees a password, and
-//! the token is kept only in OutNote's own file in the plugin's folder (`plugin.data_dir`).
+//! The library runs in a child process (bridge.py, child.rs): a frozen executable with Python and OutNote built into this plugin,
+//! so nothing has to be installed. It is started only while signed in or signing in. Webox shows the
+//! chats through its `chats.*` methods and events. The sign-in is OutNote's browser sign-in: Microsoft's page in the system's
+//! browser (its single sign-on and device state apply; no device code, which Conditional Access often blocks), then the address
+//! it ends on is pasted into the settings. The plugin never sees a password, and the token is kept only in OutNote's own file
+//! in the plugin's folder (`plugin.data_dir`).
 mod child;
 mod i18n;
 
@@ -17,6 +20,10 @@ pub(crate) const OUTNOTE: &str = "2.3.1";
 /// OutNote's token file (bridge.py `TOKEN_FILE`).
 const TOKEN_FILE: &str = "outnote-token";
 const NEEDS: &[&str] = &["chats.spaces", "chats.messages", "chats.status", "chats.sent", "chats.send", "plugin.data_dir", "ui.dialog"];
+/// The settings field the address after the browser sign-in is pasted into.
+const ADDRESS: &str = "address";
+/// The only pages the sign-in dialog links to.
+const SIGNIN_PAGE: &str = "https://login.microsoftonline.com/";
 /// What the bridge may call in Webox.
 const CALLS: &[&str] = &["chats.spaces", "chats.messages"];
 
@@ -26,13 +33,17 @@ fn install_command() -> String { format!("{} -m pip install outnote=={OUTNOTE}",
 #[derive(Debug, PartialEq)]
 pub(crate) enum Event {
     Hello,
-    /// No Python with the pinned OutNote.
+    /// No Python with the pinned OutNote (a build without the frozen bridge, or "Use my own Python").
     NoPython,
+    /// The frozen bridge could not be written or does not match its hash.
+    Broken,
     /// The bridge ended.
     Ended,
-    Code { uri: String, code: String },
+    /// The browser sign-in opened Microsoft's page.
+    Browser { uri: String },
     SignedIn { asked: bool },
-    SignedOut { text: String },
+    /// `detail`: Microsoft's own words, if it refused the sign-in.
+    SignedOut { text: String, detail: String },
     Call { method: String, args: Value },
     Status { text: String, error: bool },
     Sent { id: String, error: String },
@@ -45,9 +56,9 @@ pub(crate) fn say(line: &str) -> Option<Event> {
     let text = || t(&s("text")).replace("{n}", &v["n"].as_i64().unwrap_or(0).to_string());
     Some(match v["event"].as_str()? {
         "hello" => Event::Hello,
-        "code" => Event::Code { uri: s("uri"), code: s("code") },
+        "browser" if s("uri").starts_with(SIGNIN_PAGE) => Event::Browser { uri: s("uri") },
         "signed_in" => Event::SignedIn { asked: v["asked"] == true },
-        "signed_out" => Event::SignedOut { text: text() },
+        "signed_out" => Event::SignedOut { text: text(), detail: s("detail") },
         "call" if CALLS.contains(&s("method").as_str()) => Event::Call { method: s("method"), args: v["args"].clone() },
         "status" => Event::Status { text: text(), error: v["error"] == true },
         "sent" => Event::Sent { id: s("id"), error: text() },
@@ -64,15 +75,20 @@ impl Webox {
         match e {
             Event::Hello => {}
             Event::Ended => self.call("chats.status", json!({ "text": t("OutNote is not running."), "error": true })),
+            Event::Broken => self.0.toast(&t("The built-in OutNote could not be set up in the plugin's folder.")),
             Event::NoPython => self.0.toast(&t("Python 3.11 or newer with OutNote {v} was not found. Install it with: {cmd}").replace("{v}", OUTNOTE).replace("{cmd}", &install_command())),
-            Event::Code { uri, code } => {
-                let text = [t("1. Open {uri} in your browser."), t("2. Enter this code: {code}"), t("3. Sign in with your Microsoft account.")].join("\n");
-                self.call("ui.dialog", json!({ "title": "Sign in to Microsoft Teams", "tabs": [{ "text": text.replace("{uri}", &uri).replace("{code}", &code) }] }));
+            Event::Browser { uri } => {
+                let text = [t("1. Sign in on Microsoft's page in your browser. If it did not open, open this address: {uri}"),
+                    t("2. At the end the browser shows an empty Microsoft page. Its address holds a one-time sign-in code, not your password."),
+                    t("3. Copy the whole address from the address bar and paste it into \"Address after sign-in\" on this plugin's settings page.")].join("\n\n");
+                self.call("ui.dialog", json!({ "title": "Sign in to Microsoft Teams", "tabs": [{ "text": text.replace("{uri}", &uri) }] }));
             }
             Event::SignedIn { asked } => if asked { self.0.toast(&t("Signed in to Microsoft Teams.")) },
-            Event::SignedOut { text } => {
+            Event::SignedOut { text, detail } => {
                 self.call("chats.spaces", json!({ "label": "Teams", "spaces": [] }));
-                self.0.toast(&text);
+                if detail.is_empty() { self.0.toast(&text) } else {
+                    self.call("ui.dialog", json!({ "title": "Sign in to Microsoft Teams", "tabs": [{ "text": format!("{text}\n\n{}\n{detail}", t("Microsoft says:")) }] }));
+                }
             }
             Event::Call { method, args } => self.call(&method, args),
             Event::Status { text, error } => self.call("chats.status", json!({ "text": text, "error": error })),
@@ -132,19 +148,27 @@ impl Plugin for OutNote {
 
     fn settings(&self) -> Option<Schema> {
         Some(Schema::new()
-            .section("Microsoft Teams", "Shows your Teams text chats in Webox. You sign in on Microsoft's own page with a code; the plugin never asks for your password.")
-            .button("signin", "Sign in", "Shows a code and opens Microsoft's sign-in page.")
+            .section("Microsoft Teams", "Shows your Teams text chats in Webox. You sign in on Microsoft's own page in your browser; the plugin never sees your password.")
+            .button("signin", "Sign in", "Opens Microsoft's sign-in page in your browser.")
+            .password(ADDRESS, "Address after sign-in", "Paste the whole address of the empty Microsoft page the sign-in ends on. It is used once, then cleared.")
             .button("signout", "Sign out", "Deletes the saved sign-in from this computer.")
-            .section("Python", "The plugin uses the OutNote library, which needs Python 3.11 or newer. It installs nothing by itself.")
-            .text("python", "Python", "The Python that has OutNote (a full path). Empty: the system's Python.", "")
-            .button("install", "Copy the install command", "Puts the command that installs OutNote on the clipboard."))
+            .section("Advanced", "OutNote is built into the plugin; there is nothing to install.")
+            .text("python", "Use my own Python", "Only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1. Empty: the built-in one.", ""))
     }
-    fn settings_changed(&mut self, v: &Values) { self.python = v.text("python").unwrap_or("").to_string(); }
+    fn settings_changed(&mut self, v: &Values) {
+        self.python = v.text("python").unwrap_or("").to_string();
+        // The address the browser sign-in ended on: to the waiting sign-in, then out of the settings.
+        let address = v.text(ADDRESS).unwrap_or("").trim();
+        if address.contains("code=") || address.contains("error=") {
+            if let Some(b) = &self.bridge { b.send(&json!({ "op": "paste", "url": address })); }
+            if let Some(h) = self.host { h.call("settings.set", &json!({ "id": ADDRESS, "value": "" }).to_string()); }
+        }
+    }
     fn settings_action(&mut self, id: &str) -> Option<String> {
         let Some(host) = self.host else { return Some(t("Please turn the plugin on first.")) };
         Some(match id {
             "signin" if self.signed_in() && self.running() => t("You are already signed in."),
-            "signin" => { self.run(true); t("Getting a code from Microsoft…") }
+            "signin" => { self.run(true); t("Opening Microsoft's sign-in page in your browser…") }
             "signout" => {
                 self.end();
                 host.call("chats.spaces", &json!({ "label": "Teams", "spaces": [] }).to_string());
@@ -154,7 +178,6 @@ impl Plugin for OutNote {
                     _ => t("Signed out of Microsoft Teams on this computer."),
                 }
             }
-            "install" => { host.call("clipboard.write", &json!({ "text": install_command() }).to_string()); install_command() }
             _ => return None,
         })
     }

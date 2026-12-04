@@ -29,6 +29,9 @@ jobs:
     # Not the push to main, whose build is published: a publish must not fail because a newer compiler brings a new lint.
     env:
       RUSTFLAGS: ${{ github.event_name == 'pull_request' && '-D warnings' || '' }}
+      # OutNote's library embeds the frozen bridge built below; without it the build fails here instead of shipping a plugin
+      # that needs Python.
+      OUTNOTE_BRIDGE_REQUIRED: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +46,44 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+
+      # OutNote's bridge, frozen with PyInstaller into one executable (plugins/outnote/README.md, "Building"): from the hashed
+      # lock file, built here. Cached by its inputs, so an unchanged bridge keeps the same bytes (and the plugin's hash).
+      - uses: actions/setup-python@v6
+        id: python
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v5
+        id: bridge
+        with:
+          path: plugins/outnote/frozen/dist
+          key: outnote-bridge-${{ matrix.platform }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('plugins/outnote/src/bridge.py', 'plugins/outnote/frozen/*', 'plugins/outnote/tests/fake/**') }}
+
+      - name: Freeze the OutNote bridge
+        if: steps.bridge.outputs.cache-hit != 'true'
+        working-directory: plugins/outnote/frozen
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r requirements.txt
+          python build.py --fake
+
+      - name: Self-test the OutNote bridge
+        working-directory: plugins/outnote/frozen
+        shell: bash
+        run: |
+          ls -l dist
+          ./dist/outnote-bridge --version < /dev/null
+
+      # Idle memory of the frozen bridge (the starter plus Python), before any sign-in.
+      - name: Measure the OutNote bridge
+        if: runner.os == 'Linux'
+        working-directory: plugins/outnote/frozen
+        run: |
+          mkfifo in; mkdir -p idle; (cd idle && ../dist/outnote-bridge < ../in > out.txt) & sleep 1; exec 3> in; sleep 5
+          starter=$(pgrep -f -o dist/outnote-bridge)
+          for p in $starter $(pgrep -P $starter); do grep -H VmRSS /proc/$p/status; done
+          head -1 idle/out.txt
+          exec 3>&-; wait; echo "ended after stdin EOF"; rm -rf in idle
 
       - name: Check plugin metadata
         run: cargo run -p xtask -- check

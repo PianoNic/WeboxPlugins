@@ -12,3 +12,8 @@
 *.swp
 .DS_Store
 Thumbs.db
+
+# The frozen OutNote bridge (plugins/outnote/frozen/build.py)
+/plugins/outnote/frozen/build/
+/plugins/outnote/frozen/dist/
+__pycache__/

@@ -4,8 +4,8 @@
 class TokenError(RuntimeError):
     def __init__(self, error, description=""):
         self.error = error
-        super().__init__(error)
+        super().__init__(f"{error}: {description}")
 
 
-class DeviceCodeError(TokenError):
+class LoginFailed(RuntimeError):
     pass

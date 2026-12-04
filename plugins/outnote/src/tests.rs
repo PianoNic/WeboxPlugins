@@ -8,9 +8,11 @@ fn every_text_has_a_german_one() {
         .flat_map(|l| l.split('"')).filter(|x| x.contains(' ') && x.ends_with('.') && x.starts_with(|c: char| c.is_uppercase() || c.is_ascii_digit()) && !x.contains('('))
         .collect::<Vec<_>>();
     let mut more = shown(include_str!("bridge.py"));
-    assert!(more.len() >= 8, "{more:?}");
+    assert!(more.len() >= 7, "{more:?}");
     more.extend(shown(include_str!("lib.rs")));
-    more.extend(["OutNote", "Sign in to Microsoft Teams", "2. Enter this code: {code}", "Getting a code from Microsoft…", "Microsoft Teams refused the request ({n}).",
+    more.extend(["OutNote", "Sign in to Microsoft Teams", "Opening Microsoft's sign-in page in your browser…", "Microsoft says:",
+        "1. Sign in on Microsoft's page in your browser. If it did not open, open this address: {uri}",
+        "3. Copy the whole address from the address bar and paste it into \"Address after sign-in\" on this plugin's settings page.", "Microsoft Teams refused the request ({n}).",
         "Python 3.11 or newer with OutNote {v} was not found. Install it with: {cmd}"]);
     assert_eq!(i18n::untranslated(&s, &more), Vec::<String>::new());
 }
@@ -21,6 +23,10 @@ fn the_bridge_may_only_say_what_it_is_for() {
     assert_eq!(say(r#"{"event":"call","method":"chats.spaces","args":{"a":1}}"#), Some(Event::Call { method: "chats.spaces".into(), args: json!({ "a": 1 }) }));
     for no in [r#"{"event":"call","method":"space.send","args":{}}"#, r#"{"event":"call","method":"ui.dispatch","args":{}}"#, r#"{"event":"x"}"#, "{}", "not json", ""] { assert_eq!(say(no), None, "{no}"); }
     assert_eq!(say(r#"{"event":"sent","id":"s1"}"#), Some(Event::Sent { id: "s1".into(), error: String::new() }));
+    // The sign-in dialog links to Microsoft's sign-in page only.
+    assert_eq!(say(r#"{"event":"browser","uri":"https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?x=1"}"#),
+        Some(Event::Browser { uri: "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?x=1".into() }));
+    for no in [r#"{"event":"browser","uri":"https://evil.example/"}"#, r#"{"event":"browser","uri":"https://login.microsoftonline.com.evil.example/"}"#] { assert_eq!(say(no), None, "{no}"); }
     assert_eq!(say(r#"{"event":"status","text":"Microsoft Teams refused the request ({n}).","n":403,"error":true}"#),
         Some(Event::Status { text: "Microsoft Teams refused the request (403).".into(), error: true }));
 }
