@@ -10,7 +10,7 @@ pub const W: usize = 256;
 pub const H: usize = 144;
 static MODEL: &[u8] = include_bytes!("../assets/selfie_segmentation_landscape.onnx");
 
-pub struct Segmenter { plan: TypedRunnableModel<TypedModel>, input: Vec<f32> }
+pub struct Segmenter { plan: TypedRunnableModel<TypedModel> }
 
 impl Segmenter {
     /// Loads and optimises the model (done once, when a background effect is first switched on).
@@ -23,16 +23,16 @@ impl Segmenter {
             for slot in 0..model.nodes()[id].outputs.len() { model.set_outlet_fact(OutletId::new(id, slot), InferenceFact::default())?; }
         }
         let plan = model.with_input_fact(0, f32::fact([1, 3, H, W]).into())?.into_optimized()?.into_runnable()?;
-        Ok(Segmenter { plan, input: vec![0.0; 3 * H * W] })
+        Ok(Segmenter { plan })
     }
 
-    /// The person probability (0..1) per model pixel for an RGBA frame (stretched to 256 x 144), row by row.
+    /// The person probability (0..1) per model pixel for an RGBA frame (stretched to 256 x 144), row by row. The tests and
+    /// the bench only: the plugin samples on the frame thread and runs `infer` on the `Worker` thread.
+    #[cfg(test)]
     pub fn run(&mut self, px: &[u8], w: usize, h: usize, stride: usize) -> TractResult<Vec<f32>> {
-        sample(px, w, h, stride, &mut self.input);
-        let input = std::mem::take(&mut self.input);
-        let r = self.infer(&input);
-        self.input = input;
-        r
+        let mut input = Vec::new();
+        sample(px, w, h, stride, &mut input);
+        self.infer(&input)
     }
     /// The mask for a model input made by `sample`.
     pub fn infer(&mut self, input: &[f32]) -> TractResult<Vec<f32>> {
