@@ -255,7 +255,9 @@ mod tests {
         // The fake package goes in front through a wrapper of its own: -E and -P keep every other way shut.
         let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake");
         let src = format!("import sys; sys.path.insert(0, {:?})\n{BRIDGE}", fake.to_string_lossy());
-        talk(Command::new(&py[0]).args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", &src]), &dir);
+        let cmd = || { let mut c = Command::new(&py[0]); c.args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", &src]); c };
+        sign_in(&cmd, &dir);
+        talk(&mut cmd(), &dir);
     }
 
     /// The same, frozen: the executable frozen/build.py --fake makes with the stand-in package in it.
@@ -264,7 +266,8 @@ mod tests {
         let Some(exe) = built("outnote-bridge-fake") else { return };
         let dir = temp("frozen");
         let path = install(&dir, &std::fs::read(&exe).unwrap(), &sha256_file(&exe).unwrap()).unwrap();
-        talk(&mut Command::new(path), &dir);
+        sign_in(&|| Command::new(&path), &dir);
+        talk(&mut Command::new(&path), &dir);
     }
 
     /// The real frozen bridge, as built into this library: written out, checked, and its self-test passes (OutNote and the
@@ -302,6 +305,50 @@ mod tests {
         assert!(install(&dir, b"other", &format!("{:x}", Sha256::digest(b"x"))).is_err());
         assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn open(cmd: &mut Command, dir: &Path) -> (Child, std::process::ChildStdin, std::sync::mpsc::Receiver<serde_json::Value>) {
+        let mut c = cmd.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let (stdin, out, (tx, rx)) = (c.stdin.take().unwrap(), c.stdout.take().unwrap(), channel());
+        std::thread::spawn(move || for l in BufReader::new(out).lines().map_while(Result::ok) { let _ = tx.send(serde_json::from_str::<serde_json::Value>(&l).unwrap()); });
+        (c, stdin, rx)
+    }
+    fn until(rx: &std::sync::mpsc::Receiver<serde_json::Value>, want: &dyn Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+        loop {
+            match rx.recv_timeout(Duration::from_secs(20)) { Ok(v) if want(&v) => return v, Ok(_) => {}, Err(RecvTimeoutError::Timeout) => panic!("the bridge said nothing more"), Err(e) => panic!("{e}") }
+        }
+    }
+    fn ended(c: &mut Child) {
+        let end = Instant::now() + Duration::from_secs(10);
+        while c.try_wait().unwrap().is_none() { assert!(Instant::now() < end, "still running"); std::thread::sleep(Duration::from_millis(10)); }
+    }
+
+    /// The browser sign-in: Microsoft's page is opened (the stand-in `webbrowser` notes it), the pasted address finishes it and
+    /// the token is saved; a refusal comes back with Microsoft's words.
+    fn sign_in(cmd: &dyn Fn() -> Command, dir: &Path) {
+        let _ = std::fs::remove_file(dir.join("outnote-token"));
+        let (mut c, mut stdin, rx) = open(&mut cmd(), dir);
+        writeln!(stdin, "{}", json!({ "op": "start", "signin": true })).unwrap();
+        let b = until(&rx, &|v| v["event"] == "browser");
+        assert!(b["uri"].as_str().unwrap().starts_with("https://login.microsoftonline.com/"));
+        assert_eq!(std::fs::read_to_string(dir.join("browser.txt")).unwrap(), b["uri"].as_str().unwrap());
+        assert!(say(&b.to_string()).is_some_and(|e| matches!(e, Event::Browser { .. })));
+        writeln!(stdin, "{}", json!({ "op": "paste", "url": "https://login.microsoftonline.com/common/oauth2/nativeclient?code=one-time&state=s" })).unwrap();
+        assert_eq!(until(&rx, &|v| v["event"] == "signed_in"), json!({ "event": "signed_in", "asked": true }));
+        assert_eq!(std::fs::read_to_string(dir.join("outnote-token")).unwrap(), "fake");
+        drop(stdin);
+        ended(&mut c);
+
+        std::fs::remove_file(dir.join("outnote-token")).unwrap();
+        let (mut c, mut stdin, rx) = open(&mut cmd(), dir);
+        writeln!(stdin, "{}", json!({ "op": "start", "signin": true })).unwrap();
+        until(&rx, &|v| v["event"] == "browser");
+        writeln!(stdin, "{}", json!({ "op": "paste", "url": "https://login.microsoftonline.com/common/oauth2/nativeclient?error=access_denied&error_description=AADSTS53003%3A+Access+has+been+blocked+by+Conditional+Access+policies." })).unwrap();
+        let o = until(&rx, &|v| v["event"] == "signed_out");
+        assert_eq!(o["text"], "Microsoft refused the sign-in.");
+        assert_eq!(o["detail"], "Sign-in failed: access_denied: AADSTS53003: Access has been blocked by Conditional Access policies.");
+        ended(&mut c);
+        assert!(!dir.join("outnote-token").exists());
     }
 
     /// Chats, messages, live, sending, errors, and the bridge's end, against the stand-in OutNote.

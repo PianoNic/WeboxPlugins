@@ -17,6 +17,13 @@ import threading  # noqa: E402
 import time  # noqa: E402
 
 _out = threading.Lock()
+if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
+    # The frozen starter points the library path at its own files; the browser this opens must get the system's.
+    _orig = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if _orig is not None:
+        os.environ["LD_LIBRARY_PATH"] = _orig
+    elif getattr(sys, "_MEIPASS", None) and os.environ.get("LD_LIBRARY_PATH", "").startswith(sys._MEIPASS):
+        del os.environ["LD_LIBRARY_PATH"]
 # UTF-8 both ways, whatever started the bridge.
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -42,7 +49,8 @@ try:
     if version("outnote") != VERSION:
         raise ImportError
     import outnote
-    from entrance import DeviceCodeError, TokenError
+    import entrance._browser
+    from entrance import LoginFailed, TokenError
     from outnote import GraphError
 except Exception:  # noqa: BLE001 - not installed, another version, or broken
     if SELF_TEST:
@@ -56,7 +64,9 @@ if SELF_TEST:
     print(json.dumps({"bridge": VERSION, "outnote": version("outnote"), "python": sys.version.split()[0]}), flush=True)
     raise SystemExit(0)
 
+import queue  # noqa: E402
 import re  # noqa: E402
+import webbrowser  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 from datetime import datetime  # noqa: E402
 from html import escape, unescape  # noqa: E402
@@ -66,6 +76,7 @@ PAGE = 50  # messages per page
 PAGES_MAX = 500  # at most this many messages of a chat
 EXPIRED = "The Microsoft sign-in has expired. Sign in again on the plugin's settings page."
 LIST_EVERY = 60  # seconds between two reloads of the list for chats not seen before
+PASTE_WAIT = 900  # seconds the sign-in waits for the address from the browser
 
 
 class Throttled(Exception):
@@ -83,6 +94,15 @@ def problem(e):
     if isinstance(e, OSError) or str(e).startswith("Token endpoint error"):
         return "No connection to Microsoft Teams.", 0
     return "Something went wrong in OutNote.", 0
+
+
+def detail(e):
+    """Microsoft's own words about a refused sign-in (its error code and description, e.g. a Conditional Access block):
+    shown to the person. Never anything that could hold a token."""
+    text = str(e)
+    if getattr(e, "error", "") in ("no_refresh_token", "no_code") or "eyJ" in text or "refresh_token" in text:
+        return ""
+    return text[:500]
 
 
 def iso_ms(value):
@@ -123,6 +143,7 @@ class Bridge:
         self.chats = []  # [{"id", "title", "direct", "unread"}], newest first
         self.loaded = {}  # chat -> messages asked for
         self.listed, self.relist = 0.0, False
+        self.pasted = queue.Queue()  # the address the browser ended on, for the sign-in
 
     # --- requests -------------------------------------------------------------
     def ask(self, fn, *args, **kw):
@@ -162,27 +183,23 @@ class Bridge:
     # --- sign-in --------------------------------------------------------------
     def start(self, signin):
         def job():
+            nonlocal signin
             try:
                 if signin:
-                    self.note = outnote.authenticate(
-                        device=True, open_browser=True, on_prompt=self.prompt, cookies=None, frt_store=TOKEN_FILE
-                    )
+                    self.note = self.sign_in()
                 else:
                     with open(TOKEN_FILE, encoding="utf-8") as f:
                         self.note = outnote.OutNote.from_refresh_token(f.read().strip(), store=TOKEN_FILE)
                 self.me = self.note.me()["id"]
-            except (DeviceCodeError, TokenError) as e:
-                text = {
-                    "authorization_declined": "The sign-in was declined.", "access_denied": "The sign-in was declined.",
-                    "expired_token": "The sign-in code has expired. Start again.",
-                }.get(e.error, "Microsoft refused the sign-in.")
-                emit("signed_out", text=text if signin else EXPIRED, n=0)
+            except (LoginFailed, TokenError) as e:
+                emit("signed_out", text="Microsoft refused the sign-in." if signin else EXPIRED, n=0, detail=detail(e) if signin else "")
                 os._exit(0)
             except Exception as e:  # noqa: BLE001
                 if signin and not os.path.exists(TOKEN_FILE):
                     emit("signed_out", text=problem(e)[0], n=problem(e)[1])
                     os._exit(0)
-                # Signed in but offline: try again.
+                # Signed in but offline: try again, with the saved sign-in.
+                signin = False
                 self.status(*problem(e), error=True)
                 time.sleep(30)
                 self.reads.submit(job)
@@ -193,8 +210,32 @@ class Bridge:
 
         self.reads.submit(job)
 
-    def prompt(self, verification_uri=None, user_code=None, **_):
-        emit("code", uri=verification_uri or "", code=user_code or "")
+    def sign_in(self):
+        """OutNote's browser sign-in (entrance, `interactive="always"`): Microsoft's page in the system's browser, so its
+        single sign-on and device state apply. It ends on Microsoft's native-client page, whose address carries a one-time
+        code (PKCE: worthless without this process); the person pastes that address into the plugin's settings, which sends
+        it here (`paste`). The refresh token goes to OutNote's own file, as before. No device code: Conditional Access
+        often blocks it."""
+        def opened(url):
+            try:
+                webbrowser.open(url)
+            except Exception:  # noqa: BLE001 - the dialog shows the link as well
+                pass
+            emit("browser", uri=url)
+            return True
+
+        def asked(_text):
+            try:
+                return self.pasted.get(timeout=PASTE_WAIT)
+            except queue.Empty:
+                return ""
+
+        plain = entrance._browser.browser_login
+        entrance._browser.browser_login = lambda *a, **kw: plain(*a, **{**kw, "open_browser": opened, "prompt": asked})
+        try:
+            return outnote.authenticate(interactive="always", cookies=None, frt_store=TOKEN_FILE)
+        finally:
+            entrance._browser.browser_login = plain
 
     # --- chats ----------------------------------------------------------------
     def title(self, chat):
@@ -317,6 +358,8 @@ class Bridge:
         op, chat = c.get("op"), c.get("space")
         if op == "start":
             self.start(bool(c.get("signin")))
+        elif op == "paste":
+            self.pasted.put(str(c.get("url") or ""))
         elif self.note is None:
             if op == "send":
                 emit("sent", id=c["id"], text="Not signed in to Microsoft Teams.", n=0)

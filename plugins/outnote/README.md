@@ -10,7 +10,15 @@ chats"). On an older Webox the plugin says so in a toast and does nothing.
 ## Set up
 
 1. Open **Settings > Plugins > OutNote > Settings** and press **Sign in**.
-2. Microsoft's page opens in the browser. Enter the code Webox shows and sign in there.
+2. Microsoft's sign-in page opens in your default browser. Sign in there as usual (single sign-on, Windows Hello and a
+   compliant device count, because it is your own browser).
+3. The browser ends on an empty Microsoft page. Copy its whole address from the address bar and paste it into **Address
+   after sign-in** on the plugin's settings page. The address holds a one-time code that only this sign-in can use (PKCE),
+   not your password; the plugin passes it on once and clears the field.
+
+This is OutNote's browser sign-in (`interactive="always"`, Microsoft's native-client redirect). The device code sign-in is
+not used: Conditional Access often blocks it. If Microsoft refuses the sign-in, the plugin shows Microsoft's own message
+(for example an `AADSTS` code).
 
 There is nothing to install: OutNote 2.3.1, its dependencies and Python are built into the plugin (see "Building"). The plugin
 never asks for a password.
@@ -28,7 +36,8 @@ never asks for a password.
 
 | Setting | Default | |
 |---|---|---|
-| Sign in | | shows the code and opens Microsoft's sign-in page |
+| Sign in | | opens Microsoft's sign-in page in your browser and shows the steps |
+| Address after sign-in | | where the address of the empty Microsoft page goes; used once, then cleared |
 | Sign out | | stops OutNote and deletes the saved sign-in from this computer |
 | Use my own Python (Advanced) | empty = the built-in OutNote | only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1 |
 

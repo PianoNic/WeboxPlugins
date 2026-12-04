@@ -76,8 +76,11 @@ class OutNote:
         return Note()
 
 
-def authenticate(device, open_browser, on_prompt, cookies, frt_store):
-    on_prompt(verification_uri="https://login.microsoft.com/device", user_code="ABCD-EFGH")
+def authenticate(interactive, cookies, frt_store):
+    import entrance._browser
+
+    assert interactive == "always" and cookies is None
+    entrance._browser.browser_login("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=x&state=s")
     with open(frt_store, "w", encoding="utf-8") as f:
         f.write("fake")
     return Note()
