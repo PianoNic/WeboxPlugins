@@ -11,7 +11,8 @@ repository.workspace = true
 # What the repository index says about this plugin (docs: CONTRIBUTING.md).
 [package.metadata.webox]
 name = "Advanced Player"
-pkg = "dev.webox.plugins.advanced-player"
+pkg = "dev.webox.plugins.advanced-player"
+
 min-webox = "0.4.0"  # the first Webox with the host methods this plugin uses
 
 [lib]
