@@ -1,0 +1,35 @@
+OutNote	OutNote
+Microsoft Teams	Microsoft Teams
+Python	Python
+Shows your Teams text chats in Webox. You sign in on Microsoft's own page with a code; the plugin never asks for your password.	Zeigt Ihre Teams-Textchats in Webox. Sie melden sich mit einem Code auf der Seite von Microsoft an; das Plugin fragt nie nach Ihrem Passwort.
+Sign in	Anmelden
+Shows a code and opens Microsoft's sign-in page.	Zeigt einen Code und öffnet die Anmeldeseite von Microsoft.
+Sign out	Abmelden
+Deletes the saved sign-in from this computer.	Löscht die gespeicherte Anmeldung von diesem Computer.
+The plugin uses the OutNote library, which needs Python 3.11 or newer. It installs nothing by itself.	Das Plugin nutzt die OutNote-Bibliothek, die Python 3.11 oder neuer braucht. Es installiert nichts von selbst.
+The Python that has OutNote (a full path). Empty: the system's Python.	Das Python mit OutNote (voller Pfad). Leer: das Python des Systems.
+Copy the install command	Installationsbefehl kopieren
+Puts the command that installs OutNote on the clipboard.	Legt den Befehl, der OutNote installiert, in die Zwischenablage.
+Sign in to Microsoft Teams	Bei Microsoft Teams anmelden
+1. Open {uri} in your browser.	1. Öffnen Sie {uri} im Browser.
+2. Enter this code: {code}	2. Geben Sie diesen Code ein: {code}
+3. Sign in with your Microsoft account.	3. Melden Sie sich mit Ihrem Microsoft-Konto an.
+OutNote is not running.	OutNote läuft nicht.
+Signed in to Microsoft Teams.	Bei Microsoft Teams angemeldet.
+You are already signed in.	Sie sind bereits angemeldet.
+Getting a code from Microsoft…	Code wird von Microsoft geholt…
+Signed out of Microsoft Teams on this computer.	Auf diesem Computer von Microsoft Teams abgemeldet.
+The saved sign-in could not be deleted.	Die gespeicherte Anmeldung konnte nicht gelöscht werden.
+Please turn the plugin on first.	Bitte schalten Sie das Plugin zuerst ein.
+This Webox version cannot show chats of other services. Please update Webox.	Diese Webox-Version kann keine Chats anderer Dienste zeigen. Bitte Webox aktualisieren.
+Python 3.11 or newer with OutNote {v} was not found. Install it with: {cmd}	Python 3.11 oder neuer mit OutNote {v} wurde nicht gefunden. Installieren mit: {cmd}
+Microsoft Teams is limiting requests. Try again in {n} s.	Microsoft Teams begrenzt die Anfragen. In {n} s erneut versuchen.
+Microsoft Teams refused the request ({n}).	Microsoft Teams hat die Anfrage abgelehnt ({n}).
+No connection to Microsoft Teams.	Keine Verbindung zu Microsoft Teams.
+Something went wrong in OutNote.	In OutNote ist etwas schiefgelaufen.
+The Microsoft sign-in has expired. Sign in again on the plugin's settings page.	Die Microsoft-Anmeldung ist abgelaufen. Melden Sie sich auf der Einstellungsseite des Plugins erneut an.
+The sign-in was declined.	Die Anmeldung wurde abgelehnt.
+The sign-in code has expired. Start again.	Der Anmeldecode ist abgelaufen. Bitte neu beginnen.
+Microsoft refused the sign-in.	Microsoft hat die Anmeldung abgelehnt.
+Not signed in to Microsoft Teams.	Nicht bei Microsoft Teams angemeldet.
+The live connection to Microsoft Teams ended. Turn the plugin off and on again.	Die Live-Verbindung zu Microsoft Teams wurde beendet. Schalten Sie das Plugin aus und wieder ein.

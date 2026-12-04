@@ -30,6 +30,7 @@ On every push to `main`, CI builds every plugin for Windows and Linux, zips ever
 | [Video](plugins/video) | More camera options: a video file or a picture instead of the camera, the background blurred or replaced by a picture or a looping video (person segmentation on the CPU), mirror, brightness and contrast, a soft-focus face filter, your name as a lower third, a low-light boost. Everything runs on this computer. Needs a Webox with `camera.filter`. |
 | [Pride Theme](plugins/pride-theme) | Webox in the colours of a Pride flag: accents, a wash behind rail and header, rainbow card rims, a flag band on the rail, avatar rings, rainbow toggles, scrollbars and send button, confetti when sending, a June "Happy Pride!". Eight flags (Rainbow, Progress Pride, Trans, Bi, Lesbian, Pan, Non-binary, Ace); every decoration is a switch. Text stays readable (WCAG AA) on every theme, dark and light. |
 | [Who Reacted](plugins/who-reacted) | Small avatars of the people who reacted next to each reaction, then "+N", names on hover. Settings: on/off, how many, size, hide your own. |
+| [OutNote](plugins/outnote) | Your Microsoft Teams text chats in Webox, through the [OutNote](https://github.com/PianoNic/OutNote) library: read, write, new messages as they arrive. Needs Python 3.11 or newer with OutNote, and a Webox with `chats.spaces`. |
 
 ## Themes
 
