@@ -11,7 +11,8 @@ repository.workspace = true
 # What the repository index says about this plugin (docs: CONTRIBUTING.md).
 [package.metadata.webox]
 name = "OutNote"
-pkg = "dev.webox.plugins.outnote"
+pkg = "dev.webox.plugins.outnote"
+
 min-webox = "0.4.0"  # the first Webox with the host methods this plugin uses
 
 [lib]
