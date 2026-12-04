@@ -47,6 +47,11 @@ jobs:
       - name: Check plugin metadata
         run: cargo run -p xtask -- check
 
+      # Clippy is clean too; on pull requests it stays that way.
+      - name: Clippy
+        if: github.event_name == 'pull_request'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
       - run: cargo test
 
       - run: cargo build --release
