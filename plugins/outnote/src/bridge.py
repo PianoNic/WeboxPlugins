@@ -98,12 +98,14 @@ if SELF_TEST:
     print(json.dumps({"bridge": VERSION, "outnote": version("outnote"), "python": sys.version.split()[0]}), flush=True)
     raise SystemExit(0)
 
+import base64  # noqa: E402
 import queue  # noqa: E402
 import re  # noqa: E402
 import webbrowser  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 from datetime import datetime  # noqa: E402
 from html import escape, unescape  # noqa: E402
+from urllib.parse import urlsplit  # noqa: E402
 
 CHATS = 50  # chats listed
 PAGE = 50  # messages per page
@@ -146,19 +148,158 @@ def iso_ms(value):
         return 0
 
 
+# Teams' reactions by name (chatsvc `emotions` keys and Graph's reaction types before it took any emoji). Sent with the name
+# too, so a reaction set by another Teams client is taken back with the same type.
+REACTIONS = {"like": "\U0001f44d", "heart": "❤️", "laugh": "\U0001f606", "surprised": "\U0001f62e", "sad": "\U0001f622", "angry": "\U0001f620"}
+PICTURE_HOSTS = ("graph.microsoft.com",)  # pictures are fetched from these hosts only, and from *.asm.skype.com
+PICTURE_MAX = 16 << 20  # bytes of a picture handed to Webox
+REMEMBERED = 5000  # pictures and messages kept to answer `attachment` and `reply`
+
+
+def _tag_attr(tag, name):
+    a = re.search(rf'\b{name}="([^"]*)"', tag, flags=re.I)
+    return unescape(a.group(1)) if a else ""
+
+
+def picture_url(src):
+    """Whether `src` is a picture of the message on Teams' own services (Graph hostedContents or the AMS object store), which the
+    bridge may fetch with the person's sign-in. Anything else is never fetched: it would hand the sign-in to another host."""
+    try:
+        u = urlsplit(src)
+    except ValueError:
+        return False
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or u.username or u.password or u.port not in (None, 443):
+        return False
+    return (host in PICTURE_HOSTS and "/hostedContents/" in u.path) or host.endswith(".asm.skype.com")
+
+
+def emoji_of(key):
+    """A Teams reaction key as an emoji: a name ("like", "heart-tone2"), or "<hex>[-<hex>]_<name>" ("1f600_grinningface")."""
+    key = (key or "").strip()
+    if not key:
+        return None
+    base = re.sub(r"-tone\d$", "", key.lower())
+    if base in REACTIONS:
+        return REACTIONS[base]
+    m = re.fullmatch(r"([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)(?:_.*)?", key.lower())
+    if m:
+        try:
+            return "".join(chr(int(h, 16)) for h in m.group(1).split("-"))
+        except ValueError:
+            return None
+    if not any(c.isascii() for c in key):
+        return key  # already an emoji (Graph's newer reaction types)
+    return None
+
+
+def reaction_type(emoji):
+    """What Graph is sent for an emoji: Teams' name for its six classic reactions, the emoji itself for the others."""
+    bare = emoji.replace("️", "")
+    return next((k for k, v in REACTIONS.items() if v.replace("️", "") == bare), emoji)
+
+
+def _json(raw):
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+    return raw
+
+
+def reactions_of(message, me):
+    """The reactions of a message: chatsvc's `properties.emotions` (who and which), else its `annotationsSummary` (counts),
+    else Graph's `reactions`. [{"emoji", "count", "mine", "people"}]."""
+    props = (message.get("_native") or {}).get("properties") or {}
+    found = {}
+
+    def add(emoji, user=None, name=None, count=1):
+        if not emoji:
+            return
+        r = found.setdefault(emoji, {"emoji": emoji, "count": 0, "mine": False, "people": []})
+        r["count"] += count
+        if user and user == me:
+            r["mine"] = True
+        if name:
+            r["people"].append(name)
+
+    emotions = _json(props.get("emotions"))
+    if isinstance(emotions, list):
+        for e in emotions:
+            emoji = emoji_of((e or {}).get("key"))
+            for u in (e or {}).get("users") or []:
+                add(emoji, (u.get("mri") or "").removeprefix("8:orgid:"))
+    else:
+        summary = _json((message.get("_native") or {}).get("annotationsSummary")) or {}
+        counts = (summary.get("emotions") or {}) if isinstance(summary, dict) else {}
+        if isinstance(counts, dict):
+            for key, n in counts.items():
+                if isinstance(n, int) and n > 0:
+                    add(emoji_of(key), count=n)
+        for r in message.get("reactions") or []:
+            u = (r.get("user") or {}).get("user") or {}
+            add(emoji_of(r.get("reactionType")), u.get("id"), u.get("displayName"))
+    out = [r for r in found.values() if r["count"] > 0]
+    for r in out:
+        if not r["people"]:
+            del r["people"]
+    return out
+
+
+def mentions_me(message, me):
+    if not me:
+        return False
+    for m in message.get("mentions") or []:
+        if (((m or {}).get("mentioned") or {}).get("user") or {}).get("id") == me:
+            return True
+    native = _json(((message.get("_native") or {}).get("properties") or {}).get("mentions"))
+    return isinstance(native, list) and any((m or {}).get("mri") == f"8:orgid:{me}" for m in native)
+
+
+def reply_to_of(message, content):
+    """The id of the message this one answers: chatsvc's reply quote (`<blockquote itemtype=".../Reply" itemid="...">`) or
+    Graph's `messageReference` attachment."""
+    for tag in re.findall(r"<blockquote\b[^>]*>", content, flags=re.I):
+        if _tag_attr(tag, "itemtype").endswith("schema.skype.com/Reply") and _tag_attr(tag, "itemid"):
+            return _tag_attr(tag, "itemid")
+    for a in message.get("attachments") or []:
+        if a.get("contentType") == "messageReference" and a.get("id"):
+            return str(a["id"])
+    return ""
+
+
 def html_of(message):
-    """The message's HTML as Webox's reader takes it: emoji and pictures become text, attachment stubs go."""
+    """The message's HTML as Webox's reader takes it, and its pictures: emoji become their character, pictures on Teams' own
+    services become attachments [(url, width, height)], other pictures the text "[picture]", attachment stubs go."""
     body = message.get("body") or {}
     content = body.get("content") or ""
     if body.get("contentType") != "html":
-        return ""
+        return "", []
+    pictures = []
 
-    def alt(m):
-        a = re.search(r'\balt="([^"]*)"', m.group(0))
-        return a.group(1) if a and a.group(1) else ("" if m.group(0).lower().startswith("<emoji") else "[picture]")
+    def img(m):
+        tag = m.group(0)
+        if tag.lower().startswith("<emoji") or "schema.skype.com/emoji" in _tag_attr(tag, "itemtype").lower():
+            return _tag_attr(tag, "alt")
+        src = _tag_attr(tag, "src")
+        if picture_url(src):
+            px = lambda k: int(_tag_attr(tag, k)) if _tag_attr(tag, k).isdigit() else 0  # noqa: E731
+            pictures.append((src, px("width"), px("height")))
+            return ""
+        return _tag_attr(tag, "alt") or "[picture]"
 
-    content = re.sub(r"<(?:img|emoji)\b[^>]*>(?:</emoji>)?", alt, content, flags=re.I)
-    return re.sub(r"<attachment\b[^>]*>.*?</attachment>", "", content, flags=re.I | re.S)
+    content = re.sub(r"<(?:img|emoji)\b[^>]*>(?:</emoji>)?", img, content, flags=re.I)
+    return re.sub(r"<attachment\b[^>]*>.*?</attachment>", "", content, flags=re.I | re.S), pictures
+
+
+def text_of(message):
+    """The plain text, without the quote a reply starts with (that is the message it answers, not this one's text)."""
+    body = message.get("body") or {}
+    if body.get("contentType") == "html":
+        content = re.sub(r"<blockquote\b.*?</blockquote>", "", body.get("content") or "", flags=re.I | re.S)
+        return outnote.message_text({"body": {"contentType": "html", "content": content}})
+    return outnote.message_text(message)
 
 
 def sender_of(message):
@@ -171,11 +312,14 @@ class Bridge:
         self.note = None
         self.me = None
         self.live = None
-        # Sends have a queue of their own, in order: a throttled read must not hold them up.
-        self.reads, self.sends = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
+        # Sends (and edits, deletions, reactions, typing) have a queue of their own, in order: a throttled read must not hold
+        # them up. Pictures have their own, so a large one holds up nothing else.
+        self.reads, self.sends, self.files = ThreadPoolExecutor(1), ThreadPoolExecutor(1), ThreadPoolExecutor(2)
         self.not_before = 0.0
         self.chats = []  # [{"id", "title", "direct", "unread"}], newest first
         self.loaded = {}  # chat -> messages asked for
+        self.shown = {}  # (chat, message) -> what Webox was given, to quote a message answered and to show one deleted
+        self.pictures = {}  # (chat, message, attachment) -> its address on Teams' services
         self.listed, self.relist = 0.0, False
         self.pasted = queue.Queue()  # the address the browser ended on, for the sign-in
 
@@ -294,28 +438,52 @@ class Bridge:
     def show_chats(self):
         call("chats.spaces", label="Teams", spaces=self.chats)
 
-    def convert(self, m):
-        if m.get("messageType") != "message" or m.get("deletedDateTime"):
+    def convert(self, m, chat=None):
+        """A Teams message as Webox's external chats take it (docs/plugins.md, "External chats"); None for what is no message.
+        Remembers what it gave, and where the pictures are."""
+        if m.get("messageType") != "message":
             return None
         who = sender_of(m)
-        text, html = outnote.message_text(m), html_of(m)
+        mid = str(m.get("id"))
+        shown = {
+            "id": mid, "author": who.get("displayName") or "", "author_id": who.get("id") or "",
+            "mine": bool(self.me) and who.get("id") == self.me, "published_ms": iso_ms(m.get("createdDateTime")),
+        }
+        if m.get("deletedDateTime"):
+            return {**shown, "text": "", "html": "", "edited": False, "deleted": True}
+        html, pictures = html_of(m)
+        text = text_of(m)
         for a in m.get("attachments") or []:
             if a.get("name"):
                 label = f"[file: {a['name']}]"
                 text += ("\n" if text else "") + label
                 html += f"<p>{escape(label)}</p>" if html else ""
         edited = bool(((m.get("_native") or {}).get("properties") or {}).get("edittime") or m.get("lastEditedDateTime"))
-        return {
-            "id": str(m.get("id")), "author": who.get("displayName") or "", "author_id": who.get("id") or "",
-            "text": text or unescape(re.sub(r"<[^>]+>", "", html)), "html": html, "mine": bool(self.me) and who.get("id") == self.me,
-            "published_ms": iso_ms(m.get("createdDateTime")), "edited": edited,
-        }
+        shown |= {"text": text or unescape(re.sub(r"<[^>]+>", "", html)), "html": html, "edited": edited}
+        reactions = reactions_of(m, self.me)
+        if reactions:
+            shown["reactions"] = reactions
+        parent = reply_to_of(m, (m.get("body") or {}).get("content") or "")
+        if parent:
+            shown["reply_to"] = parent
+        if pictures and chat:
+            shown["attachments"] = []
+            for i, (url, w, h) in enumerate(pictures):
+                if len(self.pictures) >= REMEMBERED:
+                    self.pictures.clear()
+                self.pictures[(chat, mid, f"p{i}")] = url
+                shown["attachments"].append({"id": f"p{i}", "kind": "image", "name": "Image", "width": w, "height": h})
+        if chat:
+            if len(self.shown) >= REMEMBERED:
+                self.shown.clear()
+            self.shown[(chat, mid)] = shown
+        return shown
 
     def load(self, chat, top):
         got = self.ask(self.note.chat_messages, chat, top)
         self.loaded[chat] = top
         start = len(got) < top or top >= PAGES_MAX
-        call("chats.messages", space=chat, messages=[x for x in map(self.convert, got) if x], replace=True, start=start)
+        call("chats.messages", space=chat, messages=[x for x in (self.convert(m, chat) for m in got) if x], replace=True, start=start)
         self.status()
 
     def older(self, chat):
@@ -332,18 +500,92 @@ class Bridge:
             c["unread"] = False
             self.show_chats()
 
-    def send(self, chat, send_id, text):
+    def act(self, action_id, fn, *args):
+        """An action Webox waits for (`chats.sent`): done, or what went wrong. Whether it was done."""
         try:
-            message = self.ask(self.note.send_chat_message, chat, text)
+            fn(*args)
         except Exception as e:  # noqa: BLE001
             t, n = problem(e)
-            emit("sent", id=send_id, text=t, n=n)
-            return
-        emit("sent", id=send_id)
-        shown = self.convert(message or {})
+            emit("sent", id=action_id, text=t, n=n)
+            return False
+        emit("sent", id=action_id)
+        return True
+
+    def show(self, chat, message):
+        shown = self.convert(message or {}, chat)
         if shown:
-            shown["mine"] = True
+            shown["mine"] = shown["mine"] or not shown["author_id"]
             call("chats.messages", space=chat, messages=[shown])
+
+    def refresh(self, chat, message_id):
+        """The message as Teams has it now (after an edit or a reaction)."""
+        try:
+            self.show(chat, self.ask(self.note.chat_message, chat, message_id))
+        except Exception:  # noqa: BLE001 - the live connection brings the change too
+            pass
+
+    def send(self, chat, send_id, text):
+        sent = {}
+        if self.act(send_id, lambda: sent.update(m=self.ask(self.note.send_chat_message, chat, text))):
+            self.show(chat, sent.get("m"))
+
+    def reply(self, chat, send_id, parent, text):
+        """A reply as Teams' own clients send it: a reference to the message answered, then the text."""
+        def post():
+            p = self.shown.get((chat, parent))
+            if p is None:
+                p = self.convert(self.ask(self.note.chat_message, chat, parent), chat) or {}
+            preview = (p.get("text") or "")[:200]
+            sender = {"user": {"id": p.get("author_id") or "", "displayName": p.get("author") or "", "userIdentityType": "aadUser"}}
+            body = f'<attachment id="{escape(parent)}"></attachment><p>{escape(text).replace(chr(10), "<br>")}</p>'
+            ref = {"messageId": parent, "messagePreview": preview, "messageSender": sender}
+            payload = {"body": {"contentType": "html", "content": body},
+                       "attachments": [{"id": parent, "contentType": "messageReference", "content": json.dumps(ref)}]}
+            sent["m"] = self.ask(self.note.post, f"chats/{chat}/messages", payload)
+
+        sent = {}
+        if self.act(send_id, post):
+            self.show(chat, sent.get("m"))
+
+    def edit(self, chat, action_id, message_id, text):
+        if self.act(action_id, self.ask, self.note.edit_chat_message, chat, message_id, text):
+            self.refresh(chat, message_id)
+
+    def delete(self, chat, action_id, message_id):
+        if self.act(action_id, self.ask, self.note.delete_chat_message, chat, message_id):
+            gone = self.shown.get((chat, message_id)) or {"id": message_id, "author": "", "author_id": self.me or "", "mine": True, "published_ms": 0}
+            call("chats.messages", space=chat, messages=[{**gone, "text": "", "html": "", "edited": False, "deleted": True}])
+
+    def react(self, chat, action_id, message_id, emoji, on):
+        fn = self.note.react if on else self.note.unreact
+        if self.act(action_id, self.ask, fn, chat, message_id, reaction_type(emoji)):
+            self.refresh(chat, message_id)
+
+    def typing(self, chat, on):
+        try:
+            self.ask(self.note.send_typing if on else self.note.clear_typing, chat)
+        except Exception:  # noqa: BLE001 - nobody waits for it
+            pass
+
+    def picture(self, chat, message_id, att):
+        """A picture's bytes for Webox, fetched from Teams' own services with the person's sign-in (never from another host)."""
+        url = self.pictures.get((chat, message_id, att))
+        if not url or not picture_url(url):
+            call("chats.attachment", space=chat, message=message_id, attachment=att, error="unknown")
+            return
+        try:
+            if urlsplit(url).hostname.lower().endswith(".asm.skype.com"):
+                token = self.note._chatsvc()["headers"]["Authentication"].split("=", 1)[1]
+                headers = {"Authorization": f"skype_token {token}", "Cookie": f"skypetoken_asm={token}"}
+                data = self.ask(self.note.get, url, raw="bytes", headers=headers)
+            else:
+                data = self.ask(self.note.get, url, raw="bytes")
+        except Exception:  # noqa: BLE001
+            data = None
+        if not data or len(data) > PICTURE_MAX:
+            call("chats.attachment", space=chat, message=message_id, attachment=att, error="failed")
+            return
+        call("chats.attachment", space=chat, message=message_id, attachment=att, data=base64.b64encode(data).decode("ascii"))
 
     # --- live -----------------------------------------------------------------
     def listen(self):
@@ -363,15 +605,19 @@ class Bridge:
                 self.read(self.list_chats)
                 for chat in list(self.loaded)[-3:]:
                     self.read(self.load, chat, self.loaded[chat])
-        elif event.kind == "message_deleted" and event.chat_id in self.loaded:
-            call("chats.messages", space=event.chat_id, messages=[], remove=[str(event.message.get("id"))])
-        elif event.kind in ("message", "message_updated"):
-            shown = self.convert(event.message)
+        elif event.kind in ("typing", "stop_typing"):
+            if event.chat_id and event.sender_id and not event.from_me and any(c["id"] == event.chat_id for c in self.chats):
+                call("chats.typing", space=event.chat_id, person=event.sender_id, name=event.sender_name or "", on=event.kind == "typing")
+        elif event.kind in ("message", "message_updated", "message_deleted"):
+            shown = self.convert(event.message, event.chat_id)
             if shown and event.chat_id in self.loaded:
                 shown["mine"] = shown["mine"] or event.from_me
                 call("chats.messages", space=event.chat_id, messages=[shown])
             if event.kind == "message" and shown:
                 self.bump(event.chat_id, event.from_me)
+                if not event.from_me and not shown["mine"] and any(c["id"] == event.chat_id for c in self.chats):
+                    text = shown["text"] or ("[picture]" if shown.get("attachments") else "")
+                    call("chats.notify", space=event.chat_id, text=text[:300], author=shown["author"], mention=mentions_me(event.message, self.me))
 
     def bump(self, chat, from_me):
         """A chat with a new message goes to the top; an unknown one reloads the list."""
@@ -395,7 +641,7 @@ class Bridge:
         elif op == "paste":
             self.pasted.put(str(c.get("url") or ""))
         elif self.note is None:
-            if op == "send":
+            if op in ("send", "reply", "edit", "delete", "react"):
                 emit("sent", id=c["id"], text="Not signed in to Microsoft Teams.", n=0)
         elif op == "opened":
             self.read(self.load, chat, max(PAGE, self.loaded.get(chat, 0)))
@@ -405,6 +651,18 @@ class Bridge:
             self.read(self.older, chat)
         elif op == "send":
             self.sends.submit(self.send, chat, c["id"], c["text"])
+        elif op == "reply":
+            self.sends.submit(self.reply, chat, c["id"], str(c["parent"]), c["text"])
+        elif op == "edit":
+            self.sends.submit(self.edit, chat, c["id"], str(c["message"]), c["text"])
+        elif op == "delete":
+            self.sends.submit(self.delete, chat, c["id"], str(c["message"]))
+        elif op == "react":
+            self.sends.submit(self.react, chat, c["id"], str(c["message"]), c["emoji"], bool(c.get("on")))
+        elif op == "typing":
+            self.sends.submit(self.typing, chat, bool(c.get("on")))
+        elif op == "attachment":
+            self.files.submit(self.picture, chat, str(c["message"]), str(c["attachment"]))
 
 
 def main():

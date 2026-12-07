@@ -7,8 +7,9 @@ By default they get a space of their own: a Teams icon in Webox's navigation (th
 themes) with a dot for unread chats, which opens a list of only your Teams chats. Switch off **Show in its own space** on the
 plugin's page in Settings > Plugins to list them with the Webex spaces under **Teams chats** instead.
 
-Needs Webox 0.7 or later, with the host methods `chats.*` and `plugin.data_dir` (docs/plugins.md in the Webox repository,
-"External chats"). On an older Webox the plugin says so in a toast and does nothing.
+Needs Webox 0.7.0 or newer: `chats.provider`, external chats version 2 (`chats.reply`, `chats.edit`, `chats.delete`, `chats.react`,
+`chats.typing`, `chats.attachment`, `chats.notify`) and `plugin.data_dir` (docs/plugins.md in the Webox repository, "External
+chats"). On a Webox without external chats the plugin says so in a toast and does nothing.
 
 ## Set up
 
@@ -30,9 +31,22 @@ never asks for a password.
 
 - Lists the 50 most recent chats, reads a chat when you open it (older messages when you scroll up, at most 500), sends plain
   text, and marks a chat read when its newest message is on screen. With read receipts switched off in Webox it marks nothing.
-- New, edited and deleted messages arrive live (`note.listen()`, the push connection Teams itself uses, undocumented).
-- Files and pictures show as `[file: name]` and `[picture]`. Reactions, channels, calls, presence and notifications are not
-  there.
+- New, edited and deleted messages arrive live (`note.listen()`, the push connection Teams itself uses, undocumented). A
+  deleted message shows as "This message was deleted.", as in Teams.
+- Your own messages: **Edit message** (the menu, the pencil, or the up arrow in an empty message box) and **Delete message**,
+  through Graph (`edit_chat_message`, `delete_chat_message`).
+- **Reply**: sent as Teams' own clients do (a reference to the message answered); replies show the quote of what they answer.
+- **Reactions**: shown under each message with their counts (read from the chat service's `emotions`, which OutNote does not
+  parse itself), set and taken back with the quick reactions, the picker or a click on a chip (Graph `setReaction` /
+  `unsetReaction`; Teams' classic six by their names, any other emoji as itself).
+- **Typing**: "Anna is typing…" while someone types (live), and Teams shows yours (`send_typing` / `clear_typing`).
+- **Pictures** pasted into a message show inline. The bridge fetches them from Teams' own services only (Graph hostedContents,
+  the chat service's object store on `*.asm.skype.com`) and hands Webox the bytes; a picture on any other host stays the
+  text `[picture]` and is never fetched, so your sign-in never goes anywhere else. Files show as `[file: name]`.
+- **Desktop notifications** for new messages from others, as for Webex messages: Do not disturb, quiet hours and Webox's
+  notification settings apply, nothing shows for the chat you have open, and a click opens the chat. A switch in the
+  settings turns them off.
+- Channels, calls and presence are not there yet (see docs/teams-gap.md).
 - When Teams limits requests (429), nothing more is asked before the time it names.
 
 ## Settings
@@ -42,6 +56,7 @@ never asks for a password.
 | Sign in | | opens Microsoft's sign-in page in your browser and shows the steps |
 | Address after sign-in | | where the address of the empty Microsoft page goes; used once, then cleared |
 | Sign out | | stops OutNote and deletes the saved sign-in from this computer |
+| Desktop notifications | on | a notification for each new Teams message from someone else |
 | Use my own Python (Advanced) | empty = the built-in OutNote | only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1 |
 
 ## Security
@@ -58,7 +73,8 @@ never asks for a password.
 - The sign-in is a refresh token in OutNote's own file, `plugin-files/dev.webox.plugins.outnote/outnote-token` in Webox's
   configuration folder. It is a credential for your Microsoft 365 account. It is never logged; signing out and uninstalling
   the plugin delete it.
-- Teams text goes between Teams and Webox's window only: not to Webex, not to other plugins, not to a file.
+- Teams text goes between Teams and Webox's window only: not to Webex, not to other plugins, not to a file. Webox never
+  fetches anything from Microsoft itself: pictures are bytes the bridge hands over.
 
 ## Building
 
