@@ -13,7 +13,7 @@ repository.workspace = true
 name = "OutNote"
 pkg = "dev.webox.plugins.outnote"
 
-min-webox = "0.7.0"  # the first Webox with `chats.provider` and external chats version 2 (chats.reply, .edit, .delete, .react, .typing, .attachment, .notify)
+min-webox = "0.8.0"  # the first Webox with external chats version 2 (chats.reply, .edit, .delete, .react, .typing, .attachment, .notify)
 
 [lib]
 crate-type = ["cdylib"]
