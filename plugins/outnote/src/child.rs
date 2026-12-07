@@ -5,13 +5,16 @@
 //! dependencies, written to the plugin's folder on first use, its SHA-256 checked before every start. A build without it, or the
 //! "Use my own Python" setting, runs bridge.py with a Python that has the pinned OutNote instead.
 //!
-//! Threads: one reads what the bridge says (and sets it up or tries the Pythons), one writes the commands; `stop` joins both.
+//! Threads: one reads what the bridge says (and sets it up or tries the Pythons), one writes the commands. `stop` does not wait
+//! for them: it closes the bridge's input and returns, and a third thread kills the bridge if it has not ended after `GRACE`.
+//! The plugin's `destroy` (`impl Drop for OutNote` below) waits for all of them, so no thread of this library is left when Webox
+//! unloads it.
 use crate::{say, Event, OUTNOTE};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -24,15 +27,28 @@ const FROZEN_SHA256: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.sha25
 const FROZEN_DIR: &str = "bridge";
 /// A line longer than this is not read on (the bridge is stopped).
 const LINE_MAX: u64 = 64 << 20;
-/// How long the bridge may take to end by itself.
+/// How long the bridge may take to end by itself after `stop`, before it is killed.
 const GRACE: Duration = Duration::from_secs(2);
+/// How long `destroy` waits for stopped bridges' threads.
+const DESTROY_WAIT: Duration = Duration::from_secs(5);
+/// The threads of stopped bridges, each joining its reading thread (waited for in `destroy`).
+static ENDING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// Stopped before it was done: set-up and start give up.
+fn interrupted() -> std::io::Error { std::io::Error::new(std::io::ErrorKind::Interrupted, "stopped") }
 
 /// This build carries the frozen bridge.
 pub fn frozen() -> bool { !FROZEN_SHA256.is_empty() }
 
 /// One way to start the bridge: an executable, or a Python command (bridge.py goes with `-c`).
 #[derive(Clone, Debug, PartialEq)]
-enum Way { Exe(PathBuf), Python(Vec<String>) }
+enum Way {
+    Exe(PathBuf),
+    Python(Vec<String>),
+    /// Any command (tests: a process that ignores its input).
+    #[cfg(test)]
+    Cmd(Vec<String>),
+}
 
 /// The Pythons to try: the configured one, else what the system calls Python.
 fn candidates(setting: &str) -> Vec<Vec<String>> {
@@ -48,19 +64,24 @@ fn sha256_file(p: &Path) -> std::io::Result<String> {
 }
 
 /// The frozen bridge in `dir/bridge/`, named by OutNote's version and the executable's SHA-256: written when it is missing or
-/// its hash is not the one built in, and checked either way; every other file there (an older version) is deleted.
-fn install(dir: &Path, exe: &[u8], sha256: &str) -> std::io::Result<PathBuf> {
+/// its hash is not the one built in, and checked either way; every other file there (an older version) is deleted. Gives up
+/// (`Interrupted`) between its steps once `stopped` says so.
+fn install(dir: &Path, exe: &[u8], sha256: &str, stopped: &dyn Fn() -> bool) -> std::io::Result<PathBuf> {
+    if stopped() { return Err(interrupted()) }
     let bin = dir.join(FROZEN_DIR);
     std::fs::create_dir_all(&bin)?;
     let name = format!("outnote-bridge-{OUTNOTE}-{}{}", &sha256[..16], std::env::consts::EXE_SUFFIX);
     let path = bin.join(&name);
-    if !sha256_file(&path).is_ok_and(|s| s == sha256) {
+    let current = sha256_file(&path).is_ok_and(|s| s == sha256);
+    if stopped() { return Err(interrupted()) }
+    if !current {
         let part = bin.join(format!("{name}.part"));
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create(true).truncate(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o700); // executable, for this user only
         o.open(&part)?.write_all(exe)?;
+        if stopped() { let _ = std::fs::remove_file(&part); return Err(interrupted()) }
         if sha256_file(&part)? != sha256 {
             let _ = std::fs::remove_file(&part);
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "the written bridge does not match its hash"));
@@ -75,12 +96,12 @@ fn install(dir: &Path, exe: &[u8], sha256: &str) -> std::io::Result<PathBuf> {
 }
 
 /// The ways to try, in order. Err: the frozen bridge could not be set up.
-fn ways(python: &str, dir: &Path) -> std::io::Result<Vec<Way>> {
-    if python.trim().is_empty() && frozen() { return Ok(vec![Way::Exe(install(dir, FROZEN, FROZEN_SHA256)?)]); }
+fn ways(python: &str, dir: &Path, stopped: &dyn Fn() -> bool) -> std::io::Result<Vec<Way>> {
+    if python.trim().is_empty() && frozen() { return Ok(vec![Way::Exe(install(dir, FROZEN, FROZEN_SHA256, stopped)?)]); }
     Ok(candidates(python).into_iter().map(Way::Python).collect())
 }
 
-fn spawn(way: &Way, dir: &Path) -> std::io::Result<Child> {
+fn spawn(way: &Way, dir: &Path, stopped: &dyn Fn() -> bool) -> std::io::Result<Child> {
     let mut c = match way {
         Way::Exe(p) => Command::new(p),
         Way::Python(py) => {
@@ -89,6 +110,8 @@ fn spawn(way: &Way, dir: &Path) -> std::io::Result<Child> {
             c.args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", BRIDGE]);
             c
         }
+        #[cfg(test)]
+        Way::Cmd(cmd) => { let mut c = Command::new(&cmd[0]); c.args(&cmd[1..]); c }
     };
     // No shell, and no argument but the fixed ones above.
     c.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -98,10 +121,13 @@ fn spawn(way: &Way, dir: &Path) -> std::io::Result<Child> {
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut r = c.spawn();
-    // A virus scanner may hold a just-written executable for a moment (ERROR_SHARING_VIOLATION).
+    // A virus scanner may hold a just-written executable for a moment (ERROR_SHARING_VIOLATION). Not tried again once stopped.
     for _ in 0..5 {
         if !(matches!(way, Way::Exe(_)) && r.as_ref().is_err_and(|e| e.raw_os_error() == Some(32))) { break }
-        std::thread::sleep(Duration::from_millis(400));
+        for _ in 0..8 {
+            if stopped() { return Err(interrupted()) }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         r = c.spawn();
     }
     r
@@ -109,23 +135,30 @@ fn spawn(way: &Way, dir: &Path) -> std::io::Result<Child> {
 
 /// Ends the bridge for good. The frozen bridge is two processes (a starter that unpacks it, then Python): both go.
 fn kill(c: &mut Child) {
+    kill_tree(c.id());
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
+/// Ends process `pid` and what it started, by its id (the reading thread owns the `Child`).
+fn kill_tree(pid: u32) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-        let _ = Command::new(Path::new(&root).join("System32").join("taskkill.exe")).args(["/F", "/T", "/PID", &c.id().to_string()])
+        let _ = Command::new(Path::new(&root).join("System32").join("taskkill.exe")).args(["/F", "/T", "/PID", &pid.to_string()])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
     }
     #[cfg(unix)]
     {
-        // The starter passes SIGTERM on to Python (SIGKILL it cannot).
-        if Command::new("kill").args(["-TERM", &c.id().to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+        // The starter passes SIGTERM on to Python (SIGKILL it cannot); SIGKILL after a second.
+        let signal = |s: &str| Command::new("kill").args([s, &pid.to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if signal("-TERM") {
             let end = Instant::now() + Duration::from_secs(1);
-            while Instant::now() < end && c.try_wait().is_ok_and(|s| s.is_none()) { std::thread::sleep(Duration::from_millis(10)); }
+            while Instant::now() < end && signal("-0") { std::thread::sleep(Duration::from_millis(20)); }
+            signal("-KILL");
         }
     }
-    let _ = c.kill();
-    let _ = c.wait();
 }
 
 #[derive(Default)]
@@ -133,48 +166,95 @@ struct State { child: Option<Child>, commands: Option<Sender<String>>, stopping:
 fn lock(s: &Mutex<State>) -> MutexGuard<'_, State> { s.lock().unwrap_or_else(|e| e.into_inner()) }
 
 /// A running bridge (or the search for a Python).
-pub struct Bridge { state: Arc<Mutex<State>>, reader: Option<JoinHandle<()>> }
+pub struct Bridge {
+    state: Arc<Mutex<State>>,
+    reader: Option<JoinHandle<()>>,
+    /// Ends (disconnects) when the reading thread does.
+    done: Option<Receiver<()>>,
+}
 
 impl Bridge {
     /// Starts the bridge in `dir` with `first` as its first command; `on` gets what it says, on the reading thread.
     pub fn start(python: &str, dir: PathBuf, first: String, on: impl Fn(Event) + Send + 'static) -> Bridge {
+        let python = python.to_string();
+        Self::start_with(move |dir, stopped| ways(&python, dir, stopped), dir, first, on)
+    }
+
+    fn start_with(ways: impl FnOnce(&Path, &dyn Fn() -> bool) -> std::io::Result<Vec<Way>> + Send + 'static, dir: PathBuf, first: String,
+        on: impl Fn(Event) + Send + 'static) -> Bridge {
         let state = Arc::new(Mutex::new(State::default()));
-        let (st, python) = (state.clone(), python.to_string());
-        let reader = std::thread::spawn(move || match ways(&python, &dir) {
-            Ok(list) => run(&list, &dir, &first, &st, &on),
-            Err(_) => on(Event::Broken),
+        let st = state.clone();
+        let (done_tx, done) = channel::<()>();
+        let reader = std::thread::spawn(move || {
+            let _done = done_tx; // dropped when this thread ends, whatever way
+            let stopped = || lock(&st).stopping;
+            match ways(&dir, &stopped) {
+                Ok(list) => run(&list, &dir, &first, &st, &on),
+                Err(_) if stopped() => {}
+                Err(_) => on(Event::Broken),
+            }
         });
-        Bridge { state, reader: Some(reader) }
+        Bridge { state, reader: Some(reader), done: Some(done) }
     }
     pub fn finished(&self) -> bool { self.reader.as_ref().is_none_or(JoinHandle::is_finished) }
     /// False: the bridge is not running.
     pub fn send(&self, command: &serde_json::Value) -> bool {
         lock(&self.state).commands.as_ref().is_some_and(|c| c.send(command.to_string()).is_ok())
     }
-    /// Ends the bridge and its threads.
+    /// Ends the bridge without waiting for it: its input closes (it ends by itself) and nothing it says is passed on any more.
+    /// Set-up and the start give up between their steps. A thread kills it once if it has not ended after `GRACE`, then joins
+    /// the reading thread; `destroy` waits for those threads ([`wait_ended`]).
     pub fn stop(&mut self) {
         {
             let mut s = lock(&self.state);
             s.stopping = true;
             s.commands = None; // the writer ends and closes the bridge's stdin
         }
-        let Some(reader) = self.reader.take() else { return };
-        let end = Instant::now() + GRACE;
-        while !reader.is_finished() {
-            if Instant::now() >= end {
-                if let Some(c) = &mut lock(&self.state).child { kill(c); }
+        let (Some(reader), Some(done)) = (self.reader.take(), self.done.take()) else { return };
+        let state = self.state.clone();
+        let ender = std::thread::spawn(move || {
+            if matches!(done.recv_timeout(GRACE), Err(RecvTimeoutError::Timeout)) {
+                // Not ended by itself: killed once, by its id; the lock is not held meanwhile (the reader needs it to end).
+                let pid = lock(&state).child.as_ref().map(Child::id);
+                if let Some(pid) = pid { kill_tree(pid); }
             }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let _ = reader.join();
+            let _ = reader.join();
+        });
+        let mut e = lock_ending();
+        e.retain(|h| !h.is_finished());
+        e.push(ender);
+    }
+}
+
+fn lock_ending() -> MutexGuard<'static, Vec<JoinHandle<()>>> { ENDING.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// Waits (at most `DESTROY_WAIT`) for the threads of stopped bridges: none may run once Webox unloads the library.
+pub fn wait_ended() {
+    let ending = std::mem::take(&mut *lock_ending());
+    let end = Instant::now() + DESTROY_WAIT;
+    for h in ending {
+        while !h.is_finished() && Instant::now() < end { std::thread::sleep(Duration::from_millis(5)); }
+        if h.is_finished() { let _ = h.join(); }
+    }
+}
+
+/// `destroy`: the bridge is stopped and its threads are waited for, before Webox unloads the library.
+impl Drop for crate::OutNote {
+    fn drop(&mut self) {
+        self.end();
+        wait_ended();
     }
 }
 impl Drop for Bridge { fn drop(&mut self) { self.stop(); } }
 
 /// The reading thread: tries the ways until one says hello, then passes on what the bridge says until it ends.
 fn run(list: &[Way], dir: &Path, first: &str, state: &Mutex<State>, on: &dyn Fn(Event)) {
+    let stopped = || lock(state).stopping;
+    // Nothing is passed on once stopped: the plugin is off.
+    let on = |e: Event| if !stopped() { on(e) };
     for way in list {
-        let Ok(mut child) = spawn(way, dir) else { continue };
+        if stopped() { return; }
+        let Ok(mut child) = spawn(way, dir, &stopped) else { continue };
         let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { continue };
         let (tx, rx) = channel::<String>();
         let writer = {
@@ -265,7 +345,7 @@ mod tests {
     fn the_frozen_bridge_speaks_to_outnote_and_ends_with_its_input() {
         let Some(exe) = built("outnote-bridge-fake") else { return };
         let dir = temp("frozen");
-        let path = install(&dir, &std::fs::read(&exe).unwrap(), &sha256_file(&exe).unwrap()).unwrap();
+        let path = install(&dir, &std::fs::read(&exe).unwrap(), &sha256_file(&exe).unwrap(), &|| false).unwrap();
         sign_in(&|| Command::new(&path), &dir);
         talk(&mut Command::new(&path), &dir);
     }
@@ -276,7 +356,7 @@ mod tests {
     fn the_built_in_bridge_runs() {
         if !frozen() { assert!(built("outnote-bridge").is_none()); return }
         let dir = temp("built-in");
-        let Ok(list) = ways("", &dir) else { panic!("not set up") };
+        let Ok(list) = ways("", &dir, &|| false) else { panic!("not set up") };
         let [Way::Exe(path)] = &list[..] else { panic!("{list:?}") };
         let out = Command::new(path).arg("--version").stdin(Stdio::null()).output().unwrap();
         assert!(out.status.success());
@@ -292,7 +372,7 @@ mod tests {
         let bin = dir.join(FROZEN_DIR);
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join("outnote-bridge-2.3.0-0123456789abcdef"), "old").unwrap();
-        let p = install(&dir, exe, &sha).unwrap();
+        let p = install(&dir, exe, &sha, &|| false).unwrap();
         assert_eq!(p.file_name().unwrap().to_string_lossy(), format!("outnote-bridge-{OUTNOTE}-{}{}", &sha[..16], std::env::consts::EXE_SUFFIX));
         assert_eq!(std::fs::read(&p).unwrap(), exe);
         assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
@@ -300,11 +380,94 @@ mod tests {
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&p).unwrap().permissions()) & 0o777, 0o700);
         // Changed on disk: written again.
         std::fs::write(&p, "changed").unwrap();
-        assert_eq!(std::fs::read(install(&dir, exe, &sha).unwrap()).unwrap(), exe);
+        assert_eq!(std::fs::read(install(&dir, exe, &sha, &|| false).unwrap()).unwrap(), exe);
         // Bytes that do not match the hash are never left to run.
-        assert!(install(&dir, b"other", &format!("{:x}", Sha256::digest(b"x"))).is_err());
+        assert!(install(&dir, b"other", &format!("{:x}", Sha256::digest(b"x")), &|| false).is_err());
         assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The tests that stop bridges run one at a time: `wait_ended` waits for every stopped bridge.
+    static STOPPING: Mutex<()> = Mutex::new(());
+
+    /// Starts a bridge on `list` and collects what it passes on.
+    fn bridge_on(list: Vec<Way>, delay: Duration) -> (Bridge, std::sync::mpsc::Receiver<Event>) {
+        let (tx, rx) = channel();
+        let b = Bridge::start_with(move |_, _| { std::thread::sleep(delay); Ok(list) }, std::env::temp_dir(), "{}".into(), move |e| { let _ = tx.send(e); });
+        (b, rx)
+    }
+
+    /// Set-up gives up between its steps once stopped: nothing is written, and a stopped start says nothing.
+    #[test]
+    fn stopped_during_set_up_nothing_is_written() {
+        let _g = STOPPING.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = temp("install-stopped");
+        let (exe, sha) = (b"new bridge".as_slice(), format!("{:x}", Sha256::digest(b"new bridge")));
+        let e = install(&dir, exe, &sha, &|| true).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::Interrupted);
+        // Stopped after the check of the file there: not written.
+        let calls = std::cell::Cell::new(0);
+        let e = install(&dir, exe, &sha, &|| { calls.set(calls.get() + 1); calls.get() > 1 }).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::Interrupted);
+        assert_eq!(std::fs::read_dir(dir.join(FROZEN_DIR)).unwrap().count(), 0);
+        // Through a bridge: stopped while its set-up runs, it returns at once and passes nothing on (no "Broken").
+        let (tx, rx) = channel();
+        let d = dir.clone();
+        let mut b = Bridge::start_with(move |_, stopped| {
+            std::thread::sleep(Duration::from_millis(200));
+            install(&d, b"new bridge", &format!("{:x}", Sha256::digest(b"new bridge")), stopped).map(|p| vec![Way::Exe(p)])
+        }, dir.clone(), "{}".into(), move |e| { let _ = tx.send(e); });
+        let t = Instant::now();
+        b.stop();
+        assert!(t.elapsed() < Duration::from_millis(100), "stop waited {:?}", t.elapsed());
+        wait_ended();
+        assert!(t.elapsed() < Duration::from_secs(1));
+        assert!(rx.try_recv().is_err());
+        assert_eq!(std::fs::read_dir(dir.join(FROZEN_DIR)).map_or(0, |d| d.count()), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A start held by a virus scanner (the executable cannot be opened) is not tried again once stopped.
+    #[cfg(windows)]
+    #[test]
+    fn stopped_during_start_retries_it_gives_up() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let _g = STOPPING.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = temp("retry");
+        let exe = dir.join("held.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        // Opened with no sharing: starting it fails with ERROR_SHARING_VIOLATION, as while a scanner reads it.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&exe).unwrap();
+        let (mut b, rx) = bridge_on(vec![Way::Exe(exe)], Duration::ZERO);
+        std::thread::sleep(Duration::from_millis(150)); // in the retries (five of 400 ms)
+        let t = Instant::now();
+        b.stop();
+        assert!(t.elapsed() < Duration::from_millis(100), "stop waited {:?}", t.elapsed());
+        wait_ended();
+        assert!(t.elapsed() < Duration::from_secs(1), "the retries went on: {:?}", t.elapsed());
+        assert!(rx.try_recv().is_err(), "nothing passed on once stopped");
+        drop(held);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A running bridge that does not end with its input: `stop` returns at once, it is killed once after `GRACE`, and the
+    /// waiting in `destroy` ends then.
+    #[test]
+    fn stopped_while_running_it_returns_at_once_and_the_bridge_is_killed() {
+        let _g = STOPPING.lock().unwrap_or_else(|e| e.into_inner());
+        let cmd: Vec<String> = if cfg!(windows) { ["ping", "-n", "60", "127.0.0.1"].map(String::from).to_vec() }
+            else { ["sh", "-c", "while :; do echo x; sleep 1; done"].map(String::from).to_vec() };
+        let (mut b, rx) = bridge_on(vec![Way::Cmd(cmd)], Duration::ZERO);
+        let end = Instant::now() + Duration::from_secs(10);
+        while lock(&b.state).child.is_none() { assert!(Instant::now() < end, "not started"); std::thread::sleep(Duration::from_millis(10)); }
+        let t = Instant::now();
+        b.stop();
+        assert!(t.elapsed() < Duration::from_millis(100), "stop waited {:?}", t.elapsed());
+        assert!(b.finished() && !b.send(&json!({})));
+        wait_ended();
+        let took = t.elapsed();
+        assert!(took >= GRACE && took < GRACE + Duration::from_secs(5), "{took:?}");
+        assert!(rx.try_recv().is_err(), "nothing passed on once stopped");
     }
 
     fn open(cmd: &mut Command, dir: &Path) -> (Child, std::process::ChildStdin, std::sync::mpsc::Receiver<serde_json::Value>) {
