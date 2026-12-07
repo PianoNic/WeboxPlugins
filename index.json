@@ -18,7 +18,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.advanced-player/0.1.0/windows-x86_64/collabhost_advanced_player.dll",
-          "sha256": "c35aab6e9077addb06271cc29d23a2d52ff2a828b400f748f73f106dfe0dfa0c",
+          "sha256": "e97b59f33b2afa50ebdd01c7587b0794c02196a570faec1dc92d84a034365416",
           "size": 2566144
         }
       },
@@ -42,7 +42,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.auto-reply/1.0.4/windows-x86_64/collabhost_auto_reply.dll",
-          "sha256": "3fa6238c7a99c7190bae57fb4833c3e025d817f613c4a8e72541978702e03471",
+          "sha256": "455b91ae18726659aa203714b262f6a187fc4707513b49f6a95486d71f2fc8f1",
           "size": 549376
         }
       },
@@ -65,7 +65,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.mcp/1.0.3/windows-x86_64/collabhost_mcp.dll",
-          "sha256": "1a920ad0b6bf59133ab08ee6752358dba66783c605e104a3aabd825c2dd7d4da",
+          "sha256": "bc04c4efcc0807dec083540c35b584b056272041762bcd8d5c878308b7e8004a",
           "size": 542208
         }
       },
@@ -88,7 +88,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.message-logger/1.2.3/windows-x86_64/collabhost_message_logger.dll",
-          "sha256": "62a6442a597e43307aa2c0f9fbd91f24f5890d3560e76a333842c6431b68af74",
+          "sha256": "5a1ef5ffb9047c55617bf3b54acdceeba5d5f92322804d27b8fee0f39f950969",
           "size": 420864
         }
       },
@@ -111,7 +111,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.outnote/0.2.1/windows-x86_64/collabhost_outnote.dll",
-          "sha256": "91268d4fe90db1e4285daa7d22e2f66738fdcdf6163640b3ffc063e19bfa30be",
+          "sha256": "94f3dc7cf8468a3ee935c66a2638d75d7b9669e346df02f067a1660172f82623",
           "size": 18373120
         }
       },
@@ -135,7 +135,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.pride-theme/1.6.3/windows-x86_64/collabhost_pride_theme.dll",
-          "sha256": "222f687292a424b892ee2e75fd031c7c613384afea23c6733fb4888094dded4d",
+          "sha256": "9a15d9b20d62398503a52ca2c80a5839c491758a8feb7cd747b3d9e53f150208",
           "size": 213504
         }
       },
@@ -158,7 +158,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.slash-commands/1.6.3/windows-x86_64/collabhost_slash_commands.dll",
-          "sha256": "93a9431ba93f6e16b1acb9ab202e6870e484a2d309c38a1ead9fed7082717e27",
+          "sha256": "ab324dc4e2b186e89796e7d81045a49f6b93f9e061c1033e068e83dcb53f5f67",
           "size": 190976
         }
       },
@@ -181,7 +181,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.video/1.0.3/windows-x86_64/collabhost_video.dll",
-          "sha256": "7eb7555a09ef98c7dc66241b805f81f34589bfa59d98e20c77b3271b6ac686d7",
+          "sha256": "2e8ab7110bdc6fd62d6de17106512c03a04b975dd872f3ab3c63cc05428db5b9",
           "size": 18823168
         }
       },
@@ -204,7 +204,7 @@
         },
         "windows-x86_64": {
           "file": "files/dev.webox.plugins.who-reacted/1.0.3/windows-x86_64/collabhost_who_reacted.dll",
-          "sha256": "42c6f14731c5fd1d872e5b16bf573456f78966180b54a06025fbd25bfbbb73f9",
+          "sha256": "87e0b6085a677644b6c4e6804e1850d3b89d5e29bafa46498425071063aef191",
           "size": 277504
         }
       },
