@@ -1,11 +1,14 @@
 # OutNote
 
-Your Microsoft Teams chats in Webox: 1:1, group and meeting chats in the space list under **External chats**, with new
-messages as they arrive. It uses [OutNote](https://github.com/PianoNic/OutNote), which needs no app registration and no
-administrator.
+Your Microsoft Teams chats in Webox: 1:1, group and meeting chats, with new messages as they arrive. It uses
+[OutNote](https://github.com/PianoNic/OutNote), which needs no app registration and no administrator.
 
-Needs a Webox with the host methods `chats.*` and `plugin.data_dir` (docs/plugins.md in the Webox repository, "External
-chats"). On an older Webox the plugin says so in a toast and does nothing.
+By default they get a space of their own: a Teams icon in Webox's navigation (the rail, or the server bar in the Discord-like
+themes) with a dot for unread chats, which opens a list of only your Teams chats. Switch off **Show in its own space** on the
+plugin's page in Settings > Plugins to list them with the Webex spaces under **Teams chats** instead.
+
+Needs Webox 0.7 or later, with the host methods `chats.*` and `plugin.data_dir` (docs/plugins.md in the Webox repository,
+"External chats"). On an older Webox the plugin says so in a toast and does nothing.
 
 ## Set up
 

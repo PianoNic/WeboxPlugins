@@ -10,7 +10,7 @@ fn every_text_has_a_german_one() {
     let mut more = shown(include_str!("bridge.py"));
     assert!(more.len() >= 7, "{more:?}");
     more.extend(shown(include_str!("lib.rs")));
-    more.extend(["OutNote", "Sign in to Microsoft Teams", "Opening Microsoft's sign-in page in your browser…", "Microsoft says:",
+    more.extend(["OutNote", "Teams chats", "Sign in to Microsoft Teams", "Opening Microsoft's sign-in page in your browser…", "Microsoft says:",
         "1. Sign in on Microsoft's page in your browser. If it did not open, open this address: {uri}",
         "3. Copy the whole address from the address bar and paste it into \"Address after sign-in\" on this plugin's settings page.", "Microsoft Teams refused the request ({n}).",
         "Python 3.11 or newer with OutNote {v} was not found. Install it with: {cmd}"]);
@@ -45,4 +45,13 @@ fn off_or_not_signed_in_nothing_runs() {
     assert_eq!(p.on_event("chats.send", r#"{"space":"c","id":"s1","text":"x"}"#), None);
     assert!(p.bridge.is_none());
     p.stop();
+}
+
+#[test]
+fn webox_gets_the_name_heading_and_icon() {
+    let p = provider();
+    assert_eq!((p["name"].as_str(), p["section"].as_str()), (Some("Microsoft Teams"), Some("Teams chats")));
+    // What Webox checks an icon for: small, SVG, nothing that loads or runs.
+    let svg = p["icon_svg"].as_str().unwrap();
+    assert!(svg.len() < 1024 && svg.starts_with("<svg") && !["<script", "href", "url(", "<image"].iter().any(|b| svg.contains(b)));
 }
