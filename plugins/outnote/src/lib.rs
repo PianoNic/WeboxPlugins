@@ -27,6 +27,12 @@ const SIGNIN_PAGE: &str = "https://login.microsoftonline.com/";
 /// What the bridge may call in Webox.
 const CALLS: &[&str] = &["chats.spaces", "chats.messages"];
 
+/// How Webox presents the chats (`chats.provider`, Webox 0.7 and later): in a space of their own under the service's name with
+/// this icon (an original "T" on a rounded square in Teams' purple, not Microsoft's logo), or under the heading among the Webex
+/// spaces. The texts are English; Webox translates them with this plugin's table.
+const ICON: &str = include_str!("../icon.svg");
+pub(crate) fn provider() -> Value { json!({ "name": "Microsoft Teams", "section": "Teams chats", "icon_svg": ICON }) }
+
 fn install_command() -> String { format!("{} -m pip install outnote=={OUTNOTE}", if cfg!(windows) { "py -3" } else { "python3" }) }
 
 /// What the bridge says.
@@ -127,6 +133,7 @@ impl Plugin for OutNote {
             return;
         }
         self.host = Some(host);
+        if host.has("chats.provider") { host.call("chats.provider", &provider().to_string()); }
         self.dir = host.call("plugin.data_dir", "{}").and_then(|r| serde_json::from_str::<Value>(&r).ok()).and_then(|v| v["path"].as_str().map(PathBuf::from));
         if self.signed_in() { self.run(false); }
     }
