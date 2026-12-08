@@ -20,6 +20,11 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const BRIDGE: &str = include_str!("bridge.py");
+/// What a Python is given to run: a loader that reads the bridge's source from the first line of its input (one JSON string),
+/// so the source is not on the command line, which Windows limits to 32 767 characters.
+const LOADER: &str = "import sys,json;exec(compile(json.loads(sys.stdin.buffer.readline()),'bridge.py','exec'))";
+/// The bridge's source as the loader reads it.
+fn source_line(src: &str) -> String { serde_json::to_string(src).unwrap_or_default() }
 /// The frozen bridge and its SHA-256 (build.rs); both empty in a build without it.
 const FROZEN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bridge.bin"));
 const FROZEN_SHA256: &str = include_str!(concat!(env!("OUT_DIR"), "/bridge.sha256"));
@@ -107,7 +112,7 @@ fn spawn(way: &Way, dir: &Path, stopped: &dyn Fn() -> bool) -> std::io::Result<C
         Way::Python(py) => {
             let mut c = Command::new(&py[0]);
             // -E / -P: neither PYTHON* variables nor the folder add code (the frozen bridge reads neither).
-            c.args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", BRIDGE]);
+            c.args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", LOADER]);
             c
         }
         #[cfg(test)]
@@ -260,6 +265,7 @@ fn run(list: &[Way], dir: &Path, first: &str, state: &Mutex<State>, on: &dyn Fn(
         let writer = {
             let mut s = lock(state);
             if s.stopping { drop(stdin); kill(&mut child); return; }
+            if matches!(way, Way::Python(_)) { let _ = tx.send(source_line(BRIDGE)); }
             let _ = tx.send(first.to_string());
             (s.child, s.commands) = (Some(child), Some(tx));
             std::thread::spawn(move || while let Ok(l) = rx.recv() { if writeln!(stdin, "{l}").and_then(|_| stdin.flush()).is_err() { break } })
@@ -334,10 +340,10 @@ mod tests {
         let dir = temp("python");
         // The fake package goes in front through a wrapper of its own: -E and -P keep every other way shut.
         let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake");
-        let src = format!("import sys; sys.path.insert(0, {:?})\n{BRIDGE}", fake.to_string_lossy());
-        let cmd = || { let mut c = Command::new(&py[0]); c.args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", &src]); c };
-        sign_in(&cmd, &dir);
-        talk(&mut cmd(), &dir);
+        let src = source_line(&format!("import sys; sys.path.insert(0, {:?})\n{BRIDGE}", fake.to_string_lossy()));
+        let cmd = || { let mut c = Command::new(&py[0]); c.args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", LOADER]); c };
+        sign_in(&cmd, &dir, Some(&src));
+        talk(&mut cmd(), &dir, Some(&src));
     }
 
     /// The same, frozen: the executable frozen/build.py --fake makes with the stand-in package in it.
@@ -346,8 +352,8 @@ mod tests {
         let Some(exe) = built("outnote-bridge-fake") else { return };
         let dir = temp("frozen");
         let path = install(&dir, &std::fs::read(&exe).unwrap(), &sha256_file(&exe).unwrap(), &|| false).unwrap();
-        sign_in(&|| Command::new(&path), &dir);
-        talk(&mut Command::new(&path), &dir);
+        sign_in(&|| Command::new(&path), &dir, None);
+        talk(&mut Command::new(&path), &dir, None);
     }
 
     /// The real frozen bridge, as built into this library: written out, checked, and its self-test passes (OutNote and the
@@ -470,9 +476,11 @@ mod tests {
         assert!(rx.try_recv().is_err(), "nothing passed on once stopped");
     }
 
-    fn open(cmd: &mut Command, dir: &Path) -> (Child, std::process::ChildStdin, std::sync::mpsc::Receiver<serde_json::Value>) {
+    /// `src`: the bridge's source for the loader (a Python), written first.
+    fn open(cmd: &mut Command, dir: &Path, src: Option<&str>) -> (Child, std::process::ChildStdin, std::sync::mpsc::Receiver<serde_json::Value>) {
         let mut c = cmd.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-        let (stdin, out, (tx, rx)) = (c.stdin.take().unwrap(), c.stdout.take().unwrap(), channel());
+        let (mut stdin, out, (tx, rx)) = (c.stdin.take().unwrap(), c.stdout.take().unwrap(), channel());
+        if let Some(src) = src { writeln!(stdin, "{src}").unwrap(); }
         std::thread::spawn(move || for l in BufReader::new(out).lines().map_while(Result::ok) { let _ = tx.send(serde_json::from_str::<serde_json::Value>(&l).unwrap()); });
         (c, stdin, rx)
     }
@@ -485,6 +493,8 @@ mod tests {
     /// listened.txt): such a socket makes Windows ask to let the bridge through its firewall.
     fn listened_on_nothing(dir: &Path) {
         if let Ok(l) = std::fs::read_to_string(dir.join("listened.txt")) { panic!("the bridge bound a socket to {}", l.trim()) }
+        // Nor did it ask anything of a host, or with a sign-in, the stand-in OutNote does not serve (fetched.txt).
+        if let Ok(l) = std::fs::read_to_string(dir.join("fetched.txt")) { panic!("the bridge fetched {}", l.trim()) }
     }
     fn ended(c: &mut Child) {
         let end = Instant::now() + Duration::from_secs(10);
@@ -493,9 +503,9 @@ mod tests {
 
     /// The browser sign-in: Microsoft's page is opened (the stand-in `webbrowser` notes it), the pasted address finishes it and
     /// the token is saved; a refusal comes back with Microsoft's words.
-    fn sign_in(cmd: &dyn Fn() -> Command, dir: &Path) {
+    fn sign_in(cmd: &dyn Fn() -> Command, dir: &Path, src: Option<&str>) {
         let _ = std::fs::remove_file(dir.join("outnote-token"));
-        let (mut c, mut stdin, rx) = open(&mut cmd(), dir);
+        let (mut c, mut stdin, rx) = open(&mut cmd(), dir, src);
         writeln!(stdin, "{}", json!({ "op": "start", "signin": true })).unwrap();
         let b = until(&rx, &|v| v["event"] == "browser");
         assert!(b["uri"].as_str().unwrap().starts_with("https://login.microsoftonline.com/"));
@@ -509,7 +519,7 @@ mod tests {
         listened_on_nothing(dir);
 
         std::fs::remove_file(dir.join("outnote-token")).unwrap();
-        let (mut c, mut stdin, rx) = open(&mut cmd(), dir);
+        let (mut c, mut stdin, rx) = open(&mut cmd(), dir, src);
         writeln!(stdin, "{}", json!({ "op": "start", "signin": true })).unwrap();
         until(&rx, &|v| v["event"] == "browser");
         writeln!(stdin, "{}", json!({ "op": "paste", "url": "https://login.microsoftonline.com/common/oauth2/nativeclient?error=access_denied&error_description=AADSTS53003%3A+Access+has+been+blocked+by+Conditional+Access+policies." })).unwrap();
@@ -521,19 +531,26 @@ mod tests {
     }
 
     /// Chats, messages, live, sending, errors, and the bridge's end, against the stand-in OutNote.
-    fn talk(cmd: &mut Command, dir: &Path) {
+    fn talk(cmd: &mut Command, dir: &Path, src: Option<&str>) {
         std::fs::write(dir.join("outnote-token"), "fake").unwrap();
         let mut c = cmd.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let mut stdin = c.stdin.take().unwrap();
+        if let Some(src) = src { writeln!(stdin, "{src}").unwrap(); }
         let (tx, rx) = channel();
         let out = c.stdout.take().unwrap();
         let reader = std::thread::spawn(move || for l in BufReader::new(out).lines().map_while(Result::ok) { let _ = tx.send(serde_json::from_str::<serde_json::Value>(&l).unwrap()); });
+        // Pictures of chats and people (`chats.avatar`) come from threads of their own, whenever they are ready: kept aside.
+        let avatars = std::cell::RefCell::new(vec![]);
         let next = |want: &dyn Fn(&serde_json::Value) -> bool| loop {
-            match rx.recv_timeout(Duration::from_secs(20)) { Ok(v) if want(&v) => return v, Ok(_) => {}, Err(RecvTimeoutError::Timeout) => panic!("the bridge said nothing more"), Err(e) => panic!("{e}") }
+            match rx.recv_timeout(Duration::from_secs(20)) {
+                Ok(v) if want(&v) => return v,
+                Ok(v) if v["method"] == "chats.avatar" => avatars.borrow_mut().push(v["args"].clone()),
+                Ok(_) => {}, Err(RecvTimeoutError::Timeout) => panic!("the bridge said nothing more"), Err(e) => panic!("{e}"),
+            }
         };
         let method = |m: &'static str| move |v: &serde_json::Value| v["method"] == m;
         assert_eq!(next(&|_| true)["event"], "hello");
-        writeln!(stdin, "{}", json!({ "op": "start" })).unwrap();
+        writeln!(stdin, "{}", json!({ "op": "start", "avatars": true })).unwrap();
         next(&|v| v["event"] == "signed_in");
         let l = next(&method("chats.spaces"));
         assert_eq!(l["args"], json!({ "label": "Teams", "spaces": [
@@ -542,12 +559,19 @@ mod tests {
         let m = next(&method("chats.messages"));
         assert_eq!((&m["args"]["space"], &m["args"]["replace"], &m["args"]["start"]), (&json!("c1"), &json!(true), &json!(true)));
         let got = &m["args"]["messages"];
-        assert_eq!(got.as_array().unwrap()[1..], json!([
+        // Pictures as Teams has them: each one on Teams' services, a GIF and a picture shared as a file become attachments (the
+        // one too large too: it fails when asked for); another file stays text.
+        let p = &got[0];
+        assert_eq!((&p["id"], &p["text"], &p["html"]), (&json!("8"), &json!("Look\n[file: notes.docx]"), &json!("<p>Look </p><p>[file: notes.docx]</p>")));
+        let image = |id: &str, name: &str, w: u32, h: u32| json!({ "id": id, "kind": "image", "name": name, "width": w, "height": h });
+        assert_eq!(p["attachments"], json!([image("p0", "Image", 300, 200), image("p1", "Image", 0, 0), image("p2", "Image", 0, 0), image("p3", "Image", 0, 0),
+            image("p4", "Image", 0, 0), image("f0", "photo.jpg", 0, 0)]));
+        assert_eq!(got.as_array().unwrap()[2..], json!([
             { "id": "2", "author": "Me", "author_id": "me", "text": "Hi\n[file: plan.pdf]", "html": "<p>Hi \u{1f600}</p><p>[file: plan.pdf]</p>", "mine": true, "published_ms": 1796126520000i64, "edited": true },
             { "id": "1", "author": "Anna Berg", "author_id": "u1", "text": "Hello & welcome", "html": "", "mine": false, "published_ms": 1796126460000i64, "edited": false }]).as_array().unwrap()[..]);
         // A reply with a picture and reactions: the reply's own text, the quote kept, the picture an attachment (one on another
         // host stays text and is never fetched), reactions from the chat service's emotions.
-        let r = &got[0];
+        let r = &got[1];
         assert_eq!((&r["id"], &r["text"], &r["reply_to"]), (&json!("4"), &json!("Nice"), &json!("2")));
         assert!(r["html"].as_str().unwrap().starts_with("<blockquote") && r["html"].as_str().unwrap().ends_with("<p>Nice x</p>") && !r["html"].as_str().unwrap().contains("asm.skype"), "{r}");
         assert_eq!(r["attachments"], json!([{ "id": "p0", "kind": "image", "name": "Image", "width": 200, "height": 100 }]));
@@ -588,11 +612,29 @@ mod tests {
         assert_eq!(p["args"], json!({ "space": "c1", "message": "4", "attachment": "p0", "data": "iVBORyBwaWN0dXJl" }));
         writeln!(stdin, "{}", json!({ "op": "attachment", "space": "c1", "message": "4", "attachment": "p9" })).unwrap();
         assert_eq!(next(&method("chats.attachment"))["args"]["error"], "unknown");
+        // Pasted (Graph hostedContents with the Graph sign-in; the media store with the chat service's token, also when only its
+        // object is named), a GIF (no sign-in), a picture shared as a file (its download address, no sign-in); too large: failed.
+        for (att, data) in [("p0", "iVBORyBwaWN0dXJl"), ("p1", "iVBORyBwaWN0dXJl"), ("p2", "iVBORyBwaWN0dXJl"), ("p3", "R0lGODlhIGdpZg=="), ("f0", "/9j/IHBob3Rv")] {
+            writeln!(stdin, "{}", json!({ "op": "attachment", "space": "c1", "message": "8", "attachment": att })).unwrap();
+            assert_eq!(next(&method("chats.attachment"))["args"], json!({ "space": "c1", "message": "8", "attachment": att, "data": data }), "{att}");
+        }
+        writeln!(stdin, "{}", json!({ "op": "attachment", "space": "c1", "message": "8", "attachment": "p4" })).unwrap();
+        assert_eq!(next(&method("chats.attachment"))["args"], json!({ "space": "c1", "message": "8", "attachment": "p4", "error": "failed" }));
+        // Profile pictures: Anna's Graph photo for her 1:1 chat and her messages, the group chat's own from the chat service.
+        let end = Instant::now() + Duration::from_secs(20);
+        while avatars.borrow().len() < 3 {
+            assert!(Instant::now() < end, "{:?}", avatars.borrow());
+            if let Ok(v) = rx.recv_timeout(Duration::from_millis(200)) { if v["method"] == "chats.avatar" { avatars.borrow_mut().push(v["args"].clone()) } }
+        }
+        let mut a = avatars.borrow().iter().map(|v| v.to_string()).collect::<Vec<_>>();
+        a.sort();
+        assert_eq!(a, [json!({ "data": "/9j/IHBob3Rv", "person": "u1" }), json!({ "data": "/9j/IHBob3Rv", "space": "c1" }), json!({ "data": "iVBORyBwaWN0dXJl", "space": "c2" })]
+            .map(|v| v.to_string()));
         // Typing: mine goes to Teams; then Anna types and writes, with a mention: shown, and a notification.
         writeln!(stdin, "{}", json!({ "op": "typing", "space": "c1", "on": true })).unwrap();
         assert_eq!(next(&method("chats.typing"))["args"], json!({ "space": "c1", "person": "u1", "name": "Anna Berg", "on": true }));
         assert_eq!(next(&method("chats.notify"))["args"], json!({ "space": "c1", "text": "Hey Me", "author": "Anna Berg", "mention": true }));
-        for m in ["chats.typing", "chats.attachment", "chats.notify"] { assert!(say(&json!({ "event": "call", "method": m, "args": {} }).to_string()).is_some(), "{m}"); }
+        for m in ["chats.typing", "chats.attachment", "chats.notify", "chats.avatar"] { assert!(say(&json!({ "event": "call", "method": m, "args": {} }).to_string()).is_some(), "{m}"); }
         // A 429: said, and nothing is asked again before the named time.
         writeln!(stdin, "{}", json!({ "op": "send", "space": "c1", "id": "s2", "text": "throttle" })).unwrap();
         assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s2", "text": "Microsoft Teams is limiting requests. Try again in {n} s.", "n": 45 }));

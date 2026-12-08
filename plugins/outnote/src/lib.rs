@@ -1,5 +1,5 @@
 //! OutNote: Microsoft Teams chats in Webox, through the OutNote library (https://github.com/PianoNic/OutNote): read, send, reply,
-//! edit, delete, react, typing, pictures and notifications (Webox's external chats, version 2).
+//! edit, delete, react, typing, pictures, profile pictures and notifications (Webox's external chats, version 3).
 //!
 //! The library runs in a child process (bridge.py, child.rs): a frozen executable with Python and OutNote built into this plugin,
 //! so nothing has to be installed. It is started only while signed in or signing in. Webox shows the
@@ -28,15 +28,16 @@ const ADDRESS: &str = "address";
 /// The only pages the sign-in dialog links to.
 const SIGNIN_PAGE: &str = "https://login.microsoftonline.com/";
 /// What the bridge may call in Webox.
-const CALLS: &[&str] = &["chats.spaces", "chats.messages", "chats.typing", "chats.attachment", "chats.notify"];
+const CALLS: &[&str] = &["chats.spaces", "chats.messages", "chats.typing", "chats.attachment", "chats.notify", "chats.avatar"];
 /// What Webox waits for an answer to (`chats.sent`).
 const ACTIONS: &[&str] = &["send", "reply", "edit", "delete", "react"];
 /// The settings switch for desktop notifications.
 const NOTIFY: &str = "notify";
 
 /// How Webox presents the chats (`chats.provider`, Webox 0.7 and later): in a space of their own under the service's name with
-/// this icon (an original "T" on a rounded square in Teams' purple, not Microsoft's logo), or under the heading among the Webex
-/// spaces. The texts are English; Webox translates them with this plugin's table.
+/// this icon, or under the heading among the Webex spaces. The icon is an original one-colour glyph (a "T" in a rounded square
+/// outline, not Microsoft's logo), which Webox draws as a mask in the colour of its other navigation icons. The texts are
+/// English; Webox translates them with this plugin's table.
 const ICON: &str = include_str!("../icon.svg");
 pub(crate) fn provider() -> Value { json!({ "name": "Microsoft Teams", "section": "Teams chats", "icon_svg": ICON }) }
 
@@ -123,7 +124,8 @@ impl OutNote {
         self.end();
         let (Some(host), Some(dir)) = (self.host, self.dir.clone()) else { return };
         let webox = Webox(host, self.quiet.clone());
-        let first = json!({ "op": "start", "signin": signin }).to_string();
+        // Pictures of chats and people only for a Webox that takes them (`chats.avatar`).
+        let first = json!({ "op": "start", "signin": signin, "avatars": host.has("chats.avatar") }).to_string();
         self.bridge = Some(Bridge::start(&self.python, dir, first, move |e| { let webox = &webox; webox.on(e) }));
     }
     fn end(&mut self) { if let Some(mut b) = self.bridge.take() { b.stop(); } }
