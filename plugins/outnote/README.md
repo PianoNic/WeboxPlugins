@@ -4,11 +4,11 @@ Your Microsoft Teams chats in Webox: 1:1, group and meeting chats, with new mess
 [OutNote](https://github.com/PianoNic/OutNote), which needs no app registration and no administrator.
 
 By default they get a space of their own: a Teams icon in Webox's navigation (the rail, or the server bar in the Discord-like
-themes) with a dot for unread chats, which opens a list of only your Teams chats. Switch off **Show in its own space** on the
+themes; a one-colour glyph that Webox draws in the colour of its other navigation icons) with a dot for unread chats, which opens a list of only your Teams chats. Switch off **Show in its own space** on the
 plugin's page in Settings > Plugins to list them with the Webex spaces under **Teams chats** instead.
 
-Needs Webox 0.7.0 or newer: `chats.provider`, external chats version 2 (`chats.reply`, `chats.edit`, `chats.delete`, `chats.react`,
-`chats.typing`, `chats.attachment`, `chats.notify`) and `plugin.data_dir` (docs/plugins.md in the Webox repository, "External
+Needs Webox 0.9.0 or newer: `chats.provider` (drawn as a mask), external chats version 2 (`chats.reply`, `chats.edit`,
+`chats.delete`, `chats.react`, `chats.typing`, `chats.attachment`, `chats.notify`), `chats.avatar` and `plugin.data_dir` (docs/plugins.md in the Webox repository, "External
 chats"). On a Webox without external chats the plugin says so in a toast and does nothing.
 
 ## Set up
@@ -40,9 +40,21 @@ never asks for a password.
   parse itself), set and taken back with the quick reactions, the picker or a click on a chip (Graph `setReaction` /
   `unsetReaction`; Teams' classic six by their names, any other emoji as itself).
 - **Typing**: "Anna is typing…" while someone types (live), and Teams shows yours (`send_typing` / `clear_typing`).
-- **Pictures** pasted into a message show inline. The bridge fetches them from Teams' own services only (Graph hostedContents,
-  the chat service's object store on `*.asm.skype.com`) and hands Webox the bytes; a picture on any other host stays the
-  text `[picture]` and is never fetched, so your sign-in never goes anywhere else. Files show as `[file: name]`.
+- **Pictures** show inline: pasted ones, GIFs from Teams' GIF tab, and pictures shared as files. The bridge fetches them the
+  way Teams' own clients do, and hands Webox the bytes:
+  - a pasted picture from Graph (`/chats/{id}/messages/{id}/hostedContents/{id}/$value`) with the Graph sign-in, or from the
+    chat service's media store (`*.asm.skype.com`, `*.asyncgw.teams.microsoft.com`, `/v1/objects/{id}/views/imgo`) with the
+    chat service's token (`Authorization: skype_token …`, from Teams' sign-in `authz`), also when a message names only the
+    object (`itemid`);
+  - a GIF from Giphy or Tenor (exact hosts), and Teams' own static pictures, with no sign-in at all;
+  - a picture shared as a file (OneDrive / SharePoint): Graph's drive item behind the link (`/shares/u!…/driveItem`) gives a
+    short-lived download address at SharePoint or OneDrive, fetched with no sign-in.
+
+  At most 16 MB each, only PNG, JPEG, GIF and WebP, no redirects followed. A picture anywhere else stays its alt text or
+  `[picture]` and is never fetched, so your sign-in never goes anywhere else. Other files show as `[file: name]`.
+- **Profile pictures** instead of initials: a person's Teams photo (Graph `/users/{id}/photos/64x64/$value`) for 1:1 chats
+  and on their messages, a group chat's own picture from the chat service (`threadProperties.picture`), each looked up at
+  most every 6 hours.
 - **Desktop notifications** for new messages from others, as for Webex messages: Do not disturb, quiet hours and Webox's
   notification settings apply, nothing shows for the chat you have open, and a click opens the chat. A switch in the
   settings turns them off.

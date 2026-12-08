@@ -1,7 +1,7 @@
 [package]
 name = "collabhost_outnote"
-version = "0.4.0"
-description = "Your Microsoft Teams chats in Webox: read, write, reply, edit, delete, react, see who is typing, pictures and notifications, with new messages as they arrive, through the OutNote library."
+version = "0.5.0"
+description = "Your Microsoft Teams chats in Webox: read, write, reply, edit, delete, react, see who is typing, pictures, profile pictures and notifications, with new messages as they arrive, through the OutNote library."
 authors = ["Webox"]
 homepage = "https://github.com/PianoNic/WeboxPlugins/tree/main/plugins/outnote"
 edition.workspace = true
@@ -13,7 +13,7 @@ repository.workspace = true
 name = "OutNote"
 pkg = "dev.webox.plugins.outnote"
 
-min-webox = "0.8.0"  # the first Webox with external chats version 2 (chats.reply, .edit, .delete, .react, .typing, .attachment, .notify)
+min-webox = "0.9.0"  # the first Webox with `chats.avatar` and provider icons drawn as masks
 
 [lib]
 crate-type = ["cdylib"]

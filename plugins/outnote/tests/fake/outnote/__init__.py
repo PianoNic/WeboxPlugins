@@ -1,5 +1,6 @@
 """Stand-in for the OutNote library (tests only): made-up chats, nothing leaves the machine."""
 
+import base64
 import json
 import re
 import socket
@@ -27,6 +28,22 @@ ANNA, ME = {"id": "u1", "displayName": "Anna Berg"}, {"id": "me", "displayName":
 REPLY = ('<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="2"><strong itemprop="mri" itemid="8:orgid:me">Me</strong>'
          '<span itemprop="time" itemid="2"></span><p itemprop="preview">Hi</p></blockquote>')
 AMS = "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-x/views/imgo"
+# Pictures as Teams has them: pasted (Graph hostedContents; the newer media store host; only the store's object named), a GIF,
+# one too large, one on another host, a picture shared as a file, and another file.
+HOSTED = "https://graph.microsoft.com/v1.0/chats/c1/messages/8/hostedContents/aWQ9eA==/$value"
+ASYNCGW = "https://eu-prod.asyncgw.teams.microsoft.com/v1/objects/0-weu-d2-y/views/imgo"
+GIF = "https://media2.giphy.com/media/abc/giphy.gif"
+BIG = "https://eu-api.asm.skype.com/v1/objects/0-weu-d3-big/views/imgo"
+SHARED = "https://contoso-my.sharepoint.com/personal/anna/Documents/photo.jpg"
+DOWNLOAD = "https://contoso-my.sharepoint.com/personal/anna/_layouts/15/download.aspx?tempauth=t"
+PICTURES = (f'<p>Look <img src="{HOSTED}" width="300" height="200"><img itemtype="http://schema.skype.com/AMSImage" src="{ASYNCGW}">'
+            '<img itemscope itemtype="http://schema.skype.com/AMSImage" itemid="0-weu-d4-z">'
+            f'<img src="{GIF}" itemtype="http://schema.skype.com/Giphy" alt="GIF"><img src="{BIG}"></p>')
+FILES = [{"id": "f1", "contentType": "reference", "name": "photo.jpg", "contentUrl": SHARED},
+         {"id": "f2", "contentType": "reference", "name": "notes.docx", "contentUrl": "https://contoso.sharepoint.com/notes.docx"}]
+PNG, JPEG, GIF89 = b"\x89PNG picture", b"\xff\xd8\xff photo", b"GIF89a gif"
+TEAMS = {"tokens": {"skypeToken": "tok", "expiresIn": 3600},
+         "regionGtms": {"chatService": "https://emea.ng.msg.teams.microsoft.com", "amsV2": "https://eu-prod.asyncgw.teams.microsoft.com"}}
 NATIVE = {"properties": {"emotions": json.dumps([{"key": "like", "users": [{"mri": "8:orgid:me"}, {"mri": "8:orgid:u1"}]},
                                                  {"key": "1f389_partypopper", "users": [{"mri": "8:orgid:u1"}]}])}}
 _typed = threading.Event()  # the bridge said that I type: the live feed goes on
@@ -62,6 +79,7 @@ class Note:
 
     def chat_messages(self, chat, top):
         return [
+            message("8", ANNA, PICTURES, "html", attachments=FILES),
             message("4", ANNA, REPLY + f'<p>Nice <img itemscope itemtype="http://schema.skype.com/AMSImage" src="{AMS}" width="200" height="100">'
                     '<img src="https://evil.example/x.png" alt="x"></p>', "html", _native=NATIVE),
             message("3", ANNA, "", messageType="systemEventMessage"),
@@ -122,12 +140,21 @@ class Note:
         return message("r-1", ME, body["body"]["content"], "html", attachments=body["attachments"])
 
     def get(self, path, params=None, raw=False, headers=None, **_):
-        """A picture, from Teams' object store with the chat service's token."""
-        assert path == AMS and raw == "bytes" and headers == {"Authorization": "skype_token tok", "Cookie": "skypetoken_asm=tok"}, (path, headers)
-        return b"\x89PNG picture"
+        """Graph, with the Graph sign-in: a pasted picture, the drive item behind a shared file, a person's photo."""
+        assert headers is None, headers
+        if path == "chats/c1/messages/8/hostedContents/aWQ9eA==/$value" and raw == "bytes":
+            return PNG
+        if path.startswith("shares/u!") and not raw:
+            assert base64.urlsafe_b64decode(path[9:].split("/")[0] + "==").decode() == SHARED, path
+            return {"name": "photo.jpg", "size": len(JPEG), "file": {"mimeType": "image/jpeg"}, "@microsoft.graph.downloadUrl": DOWNLOAD}
+        if path == "users/u1/photos/64x64/$value" and raw == "bytes":
+            return JPEG
+        raise GraphError(404, "not found")
 
-    def _chatsvc(self):
-        return {"headers": {"Authentication": "skypetoken=tok"}}
+    def request(self, method, path, body=None, scope=None, **_):
+        """Teams' sign-in to its chat service."""
+        assert (method, path, scope) == ("POST", "https://teams.microsoft.com/api/authsvc/v1.0/authz", "https://api.spaces.skype.com/.default")
+        return TEAMS
 
     def listen(self):
         import wreq.blocking
@@ -154,6 +181,25 @@ class Live:
         yield SimpleNamespace(kind="message", message=hey, **anna)
         while True:
             time.sleep(1)
+
+
+def web(method, url, headers):
+    """What the bridge asks for itself (entrance's client): Teams' media store and chat service with their token, the rest
+    with no sign-in. Anything else is noted in fetched.txt, which the tests fail on."""
+    skype, none = {"Authorization": "skype_token tok"}, {}
+    group = "https://eu-api.asm.skype.com/v1/objects/0-weu-d5-g/views/avatar_fullsize"
+    served = {
+        AMS: (skype, PNG), ASYNCGW: (skype, PNG), BIG: (skype, b"\x89PNG" + bytes(16 << 20)), group: (skype, PNG),
+        "https://eu-prod.asyncgw.teams.microsoft.com/v1/objects/0-weu-d4-z/views/imgo": (skype, PNG),
+        GIF: (none, GIF89), DOWNLOAD: (none, JPEG),
+        "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/conversations/c2?view=msnp24Equivalent":
+            ({"Authentication": "skypetoken=tok"}, json.dumps({"threadProperties": {"picture": f"URL@{group}"}}).encode()),
+    }
+    if method != "GET" or url not in served or served[url][0] != headers:
+        with open("fetched.txt", "a", encoding="utf-8") as f:
+            f.write(f"{method} {url} {headers}\n")
+        return 404, b""
+    return 200, served[url][1]
 
 
 class OutNote:

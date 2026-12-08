@@ -1,6 +1,6 @@
 # The bridge between the OutNote plugin and the OutNote library (https://github.com/PianoNic/OutNote): JSON lines on stdin
 # (commands) and stdout (what to show). Runs frozen (one executable with OutNote and its dependencies, see frozen/) or as
-# `python -E -P -X utf8 -u -c <this file>`, in the plugin's data folder; ends when stdin does. Nothing is written but OutNote's
+# `python -E -P -X utf8 -u -c <loader>` (child.rs `LOADER`: this file comes as the first line of stdin), in the plugin's data folder; ends when stdin does. Nothing is written but OutNote's
 # own token file, and errors carry no message text, names or tokens.
 #
 # `--version` (frozen only) loads OutNote and every native module it uses, prints {"bridge", "outnote", "python"} and exits:
@@ -50,7 +50,7 @@ try:
         raise ImportError
     import outnote
     import entrance._browser
-    from entrance import LoginFailed, TokenError
+    from entrance import LoginFailed, TokenError, http_client
     from outnote import GraphError
     import curl_cffi
     import curl_cffi.requests
@@ -105,7 +105,7 @@ import webbrowser  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 from datetime import datetime  # noqa: E402
 from html import escape, unescape  # noqa: E402
-from urllib.parse import urlsplit  # noqa: E402
+from urllib.parse import quote, urlsplit  # noqa: E402
 
 CHATS = 50  # chats listed
 PAGE = 50  # messages per page
@@ -151,9 +151,36 @@ def iso_ms(value):
 # Teams' reactions by name (chatsvc `emotions` keys and Graph's reaction types before it took any emoji). Sent with the name
 # too, so a reaction set by another Teams client is taken back with the same type.
 REACTIONS = {"like": "\U0001f44d", "heart": "❤️", "laugh": "\U0001f606", "surprised": "\U0001f62e", "sad": "\U0001f622", "angry": "\U0001f620"}
-PICTURE_HOSTS = ("graph.microsoft.com",)  # pictures are fetched from these hosts only, and from *.asm.skype.com
+# Where pictures come from, as Teams' own clients load them (and Schuly's Microsoft service, which this follows):
+# - "graph": an image pasted into a message, as Graph has it (`/chats/{id}/messages/{id}/hostedContents/{id}/$value`), with the
+#   Graph sign-in;
+# - "ams": the same as Teams' chat service has it, in its media store (AMS, `https://<region>.asm.skype.com/v1/objects/<id>/views/
+#   imgo`, now also `*.asyncgw.teams.microsoft.com`), with the chat service's token (`Authorization: skype_token <token>`); a
+#   message may name only the object (`<img itemtype=".../AMSImage" itemid="<id>">`), which is then asked for at the media store
+#   Teams' sign-in names;
+# - "public": a GIF from Teams' GIF tab (Giphy, Tenor) or a picture of Teams' own static content, at exactly these hosts, asked
+#   for with no sign-in at all;
+# - "file": a picture shared as a file (OneDrive / SharePoint): Graph's drive item behind the link (`/shares/u!<link>/driveItem`)
+#   gives a short-lived download address, at SharePoint or OneDrive only, asked for with no sign-in.
+# Nothing else is ever fetched: the sign-in must not go to another host, and no redirect is followed.
+GRAPH_HOST = "graph.microsoft.com"
+AMS_SUFFIXES = (".asm.skype.com", ".asyncgw.teams.microsoft.com")
+PUBLIC_HOSTS = frozenset({"media.giphy.com", "media0.giphy.com", "media1.giphy.com", "media2.giphy.com", "media3.giphy.com",
+                          "media4.giphy.com", "i.giphy.com", "media.tenor.com", "media1.tenor.com", "c.tenor.com",
+                          "statics.teams.cdn.office.net"})
+FILE_SUFFIXES = (".sharepoint.com", ".files.1drv.com")
+HOSTED_PATH = re.compile(r"/(?:v1\.0|beta)/chats/([^/]+)/messages/([^/]+)/hostedContents/([^/?#]+)/\$value")
+AMS_PATH = re.compile(r"/v1/objects/[A-Za-z0-9_-]{1,120}/views/[A-Za-z0-9_]{1,40}")
+AMS_ID = re.compile(r"[A-Za-z0-9_-]{1,120}")
+IMAGE_NAME = re.compile(r".+\.(?:png|jpe?g|gif|webp)", re.I)
+AUTHZ = "https://teams.microsoft.com/api/authsvc/v1.0/authz"  # Teams' sign-in: the chat service's token and addresses
+SKYPE_SCOPE = "https://api.spaces.skype.com/.default"
 PICTURE_MAX = 16 << 20  # bytes of a picture handed to Webox
+AVATAR_MAX = 1 << 20  # bytes of a chat's or person's picture
+AVATAR_PX = 64  # the size of a person's photo asked of Graph
+AVATAR_AGAIN = 6 * 3600  # seconds before a chat's or person's picture is looked up again
 REMEMBERED = 5000  # pictures and messages kept to answer `attachment` and `reply`
+FETCH_TIMEOUT = 30
 
 
 def _tag_attr(tag, name):
@@ -161,17 +188,51 @@ def _tag_attr(tag, name):
     return unescape(a.group(1)) if a else ""
 
 
-def picture_url(src):
-    """Whether `src` is a picture of the message on Teams' own services (Graph hostedContents or the AMS object store), which the
-    bridge may fetch with the person's sign-in. Anything else is never fetched: it would hand the sign-in to another host."""
+def _plain_https(url):
+    """The parts of `url` if it is a plain https address (no user, the default port, nothing URL parsers disagree on), else None."""
+    if not isinstance(url, str) or len(url) > 8000 or any(c == "\\" or c.isspace() or ord(c) < 32 for c in url):
+        return None
     try:
-        u = urlsplit(src)
+        u = urlsplit(url)
+        if u.scheme != "https" or u.username or u.password or u.port not in (None, 443) or not u.hostname:
+            return None
     except ValueError:
-        return False
-    host = (u.hostname or "").lower()
-    if u.scheme != "https" or u.username or u.password or u.port not in (None, 443):
-        return False
-    return (host in PICTURE_HOSTS and "/hostedContents/" in u.path) or host.endswith(".asm.skype.com")
+        return None
+    return u
+
+
+def picture_of(src):
+    """Where a picture of a message is, as ("graph" | "ams" | "public", address), or None for anywhere else (never fetched)."""
+    u = _plain_https(src)
+    if not u:
+        return None
+    host = u.hostname.lower()
+    if host == GRAPH_HOST and HOSTED_PATH.fullmatch(u.path):
+        return "graph", src
+    if host.endswith(AMS_SUFFIXES) and AMS_PATH.fullmatch(u.path):
+        return "ams", src
+    if host in PUBLIC_HOSTS:
+        return "public", src
+    return None
+
+
+def file_download(url):
+    """Whether `url` is a download address Graph hands out for a shared file (SharePoint, personal OneDrive)."""
+    u = _plain_https(url)
+    return bool(u) and u.hostname.lower().endswith(FILE_SUFFIXES)
+
+
+def image_type(data):
+    """PNG, JPEG, GIF or WebP from the first bytes; None for anything else (never handed over as a picture)."""
+    for magic, mime in ((b"\x89PNG", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF8", "image/gif")):
+        if data.startswith(magic):
+            return mime
+    return "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
+
+
+def share_id(url):
+    """Graph's id of a sharing link (`/shares/{id}`)."""
+    return "u!" + base64.urlsafe_b64encode(url.encode()).decode().rstrip("=")
 
 
 def emoji_of(key):
@@ -271,7 +332,8 @@ def reply_to_of(message, content):
 
 def html_of(message):
     """The message's HTML as Webox's reader takes it, and its pictures: emoji become their character, pictures on Teams' own
-    services become attachments [(url, width, height)], other pictures the text "[picture]", attachment stubs go."""
+    services (and Teams' GIFs) become attachments [((kind, address), width, height)], other pictures their alt text or
+    "[picture]", attachment stubs go. A picture named only by its media store object gets the address ("ams-id", object)."""
     body = message.get("body") or {}
     content = body.get("content") or ""
     if body.get("contentType") != "html":
@@ -282,10 +344,13 @@ def html_of(message):
         tag = m.group(0)
         if tag.lower().startswith("<emoji") or "schema.skype.com/emoji" in _tag_attr(tag, "itemtype").lower():
             return _tag_attr(tag, "alt")
-        src = _tag_attr(tag, "src")
-        if picture_url(src):
+        where = picture_of(_tag_attr(tag, "src"))
+        item = _tag_attr(tag, "itemid")
+        if not where and _tag_attr(tag, "itemtype").lower().endswith("schema.skype.com/amsimage") and AMS_ID.fullmatch(item):
+            where = "ams-id", item
+        if where:
             px = lambda k: int(_tag_attr(tag, k)) if _tag_attr(tag, k).isdigit() else 0  # noqa: E731
-            pictures.append((src, px("width"), px("height")))
+            pictures.append((where, px("width"), px("height")))
             return ""
         return _tag_attr(tag, "alt") or "[picture]"
 
@@ -319,7 +384,11 @@ class Bridge:
         self.chats = []  # [{"id", "title", "direct", "unread"}], newest first
         self.loaded = {}  # chat -> messages asked for
         self.shown = {}  # (chat, message) -> what Webox was given, to quote a message answered and to show one deleted
-        self.pictures = {}  # (chat, message, attachment) -> its address on Teams' services
+        self.pictures = {}  # (chat, message, attachment) -> where it is: (kind, address)
+        self.faces = {}  # chat or person -> when its picture was last looked up (`chats.avatar`)
+        self.avatars = False  # Webox takes `chats.avatar`
+        self.session = None  # Teams' chat service: {"token", "service", "ams", "until"}
+        self.photos = ThreadPoolExecutor(2)
         self.listed, self.relist = 0.0, False
         self.pasted = queue.Queue()  # the address the browser ended on, for the sign-in
 
@@ -359,7 +428,9 @@ class Bridge:
         t.start()
 
     # --- sign-in --------------------------------------------------------------
-    def start(self, signin):
+    def start(self, signin, avatars=False):
+        self.avatars = avatars
+
         def job():
             nonlocal signin
             try:
@@ -430,7 +501,14 @@ class Bridge:
             seen = (c.get("viewpoint") or {}).get("lastMessageReadDateTime") or ""
             mine = sender_of(last).get("id") == self.me
             unread = bool(last.get("createdDateTime")) and not mine and last["createdDateTime"] > seen
-            out.append({"id": c["id"], "title": self.title(c), "direct": c.get("chatType") == "oneOnOne", "unread": unread})
+            direct = c.get("chatType") == "oneOnOne"
+            out.append({"id": c["id"], "title": self.title(c), "direct": direct, "unread": unread})
+            if direct:
+                other = next((m.get("userId") for m in c.get("members") or [] if m.get("userId") and m.get("userId") != self.me), None)
+                if other:
+                    self.face("space", c["id"], lambda u=other: self.user_photo(u))
+            elif c.get("chatType") == "group":
+                self.face("space", c["id"], lambda chat=c["id"]: self.chat_picture(chat))
         self.chats = out
         self.show_chats()
         self.status()
@@ -453,9 +531,13 @@ class Bridge:
             return {**shown, "text": "", "html": "", "edited": False, "deleted": True}
         html, pictures = html_of(m)
         text = text_of(m)
+        files = []
         for a in m.get("attachments") or []:
-            if a.get("name"):
-                label = f"[file: {a['name']}]"
+            name = a.get("name") or ""
+            if a.get("contentType") == "reference" and IMAGE_NAME.fullmatch(name) and _plain_https(a.get("contentUrl")):
+                files.append((("file", a["contentUrl"]), name))  # a picture shared as a file: shown
+            elif name:
+                label = f"[file: {name}]"
                 text += ("\n" if text else "") + label
                 html += f"<p>{escape(label)}</p>" if html else ""
         edited = bool(((m.get("_native") or {}).get("properties") or {}).get("edittime") or m.get("lastEditedDateTime"))
@@ -466,13 +548,15 @@ class Bridge:
         parent = reply_to_of(m, (m.get("body") or {}).get("content") or "")
         if parent:
             shown["reply_to"] = parent
-        if pictures and chat:
+        if (pictures or files) and chat:
             shown["attachments"] = []
-            for i, (url, w, h) in enumerate(pictures):
+            given = [(f"p{i}", where, "Image", w, h) for i, (where, w, h) in enumerate(pictures)]
+            given += [(f"f{i}", where, name, 0, 0) for i, (where, name) in enumerate(files)]
+            for aid, where, name, w, h in given[:20]:
                 if len(self.pictures) >= REMEMBERED:
                     self.pictures.clear()
-                self.pictures[(chat, mid, f"p{i}")] = url
-                shown["attachments"].append({"id": f"p{i}", "kind": "image", "name": "Image", "width": w, "height": h})
+                self.pictures[(chat, mid, aid)] = where
+                shown["attachments"].append({"id": aid, "kind": "image", "name": name, "width": w, "height": h})
         if chat:
             if len(self.shown) >= REMEMBERED:
                 self.shown.clear()
@@ -483,7 +567,10 @@ class Bridge:
         got = self.ask(self.note.chat_messages, chat, top)
         self.loaded[chat] = top
         start = len(got) < top or top >= PAGES_MAX
-        call("chats.messages", space=chat, messages=[x for x in (self.convert(m, chat) for m in got) if x], replace=True, start=start)
+        shown = [x for x in (self.convert(m, chat) for m in got) if x]
+        call("chats.messages", space=chat, messages=shown, replace=True, start=start)
+        for person in {x["author_id"] for x in shown if x["author_id"] and x["author_id"] != self.me}:
+            self.face("person", person, lambda u=person: self.user_photo(u))
         self.status()
 
     def older(self, chat):
@@ -567,25 +654,120 @@ class Bridge:
         except Exception:  # noqa: BLE001 - nobody waits for it
             pass
 
+    # --- pictures -------------------------------------------------------------
+    def teams(self, fresh=False):
+        """Teams' chat service: its token, its address and its media store's (from Teams' own sign-in, `authz`), kept until
+        shortly before they expire."""
+        if fresh or not self.session or self.session["until"] < time.monotonic():
+            j = self.ask(self.note.request, "POST", AUTHZ, scope=SKYPE_SCOPE)
+            tokens, region = j.get("tokens") or {}, j.get("regionGtms") or {}
+            ams = _plain_https(region.get("amsV2") or region.get("ams") or "")
+            self.session = {"token": tokens["skypeToken"], "service": (region.get("chatService") or "").rstrip("/"),
+                            "ams": f"https://{ams.hostname}" if ams and ams.hostname.lower().endswith(AMS_SUFFIXES) else "",
+                            "until": time.monotonic() + max(60, int(tokens.get("expiresIn") or 3600) - 120)}
+        return self.session
+
+    def download(self, url, cap, headers=None):
+        """The bytes at `url`, at most `cap` of them; None for anything but a 200. No redirect is followed."""
+        r = http_client().request("GET", url, headers=headers or {}, timeout=FETCH_TIMEOUT, follow_redirects=False)
+        if r.status_code == 401:
+            raise PermissionError
+        if r.status_code != 200 or int(r.headers.get("Content-Length") or 0) > cap or len(r.content) > cap:
+            return None
+        return r.content
+
+    def from_ams(self, url, cap):
+        """A picture in Teams' media store, with the chat service's token; a token it no longer takes is replaced once."""
+        for fresh in (False, True):
+            try:
+                return self.download(url, cap, {"Authorization": f"skype_token {self.teams(fresh)['token']}"})
+            except PermissionError:
+                continue
+        return None
+
+    def fetch(self, where, cap=PICTURE_MAX):
+        """A picture's bytes from where `picture_of` (or a shared file) says it is; None when it is not there, too large or not a
+        PNG, JPEG, GIF or WebP picture."""
+        kind, address = where
+        if kind == "graph":
+            c, m, h = HOSTED_PATH.fullmatch(urlsplit(address).path).groups()
+            data = self.ask(self.note.get, f"chats/{c}/messages/{m}/hostedContents/{h}/$value", raw="bytes")
+        elif kind == "ams" and picture_of(address) == ("ams", address):
+            data = self.from_ams(address, cap)
+        elif kind == "ams-id" and AMS_ID.fullmatch(address):
+            base = self.teams()["ams"]
+            data = self.from_ams(f"{base}/v1/objects/{address}/views/imgo", cap) if base else None
+        elif kind == "public" and picture_of(address) == ("public", address):
+            data = self.download(address, cap)
+        elif kind == "file":
+            item = self.ask(self.note.get, f"shares/{share_id(address)}/driveItem")
+            link = (item or {}).get("@microsoft.graph.downloadUrl")
+            if (item or {}).get("folder") is not None or int((item or {}).get("size") or 0) > cap or not file_download(link):
+                return None
+            data = self.download(link, cap)
+        else:
+            return None
+        return data if data and len(data) <= cap and image_type(data) else None
+
     def picture(self, chat, message_id, att):
-        """A picture's bytes for Webox, fetched from Teams' own services with the person's sign-in (never from another host)."""
-        url = self.pictures.get((chat, message_id, att))
-        if not url or not picture_url(url):
+        """A picture's bytes for Webox, fetched by the bridge (the sign-in never leaves it)."""
+        where = self.pictures.get((chat, message_id, att))
+        if not where:
             call("chats.attachment", space=chat, message=message_id, attachment=att, error="unknown")
             return
         try:
-            if urlsplit(url).hostname.lower().endswith(".asm.skype.com"):
-                token = self.note._chatsvc()["headers"]["Authentication"].split("=", 1)[1]
-                headers = {"Authorization": f"skype_token {token}", "Cookie": f"skypetoken_asm={token}"}
-                data = self.ask(self.note.get, url, raw="bytes", headers=headers)
-            else:
-                data = self.ask(self.note.get, url, raw="bytes")
+            data = self.fetch(where)
         except Exception:  # noqa: BLE001
             data = None
-        if not data or len(data) > PICTURE_MAX:
+        if not data:
             call("chats.attachment", space=chat, message=message_id, attachment=att, error="failed")
             return
         call("chats.attachment", space=chat, message=message_id, attachment=att, data=base64.b64encode(data).decode("ascii"))
+
+    def face(self, kind, key, look):
+        """Looks up the picture of a chat (`kind` "space") or person ("person") at most every AVATAR_AGAIN seconds, on the
+        pictures' threads, and gives it to Webox (`chats.avatar`) when there is one."""
+        if not self.avatars or time.monotonic() - self.faces.get((kind, key), -AVATAR_AGAIN) < AVATAR_AGAIN:
+            return
+        if len(self.faces) >= REMEMBERED:
+            self.faces.clear()
+        self.faces[(kind, key)] = time.monotonic()
+
+        def job():
+            try:
+                data = look()
+            except Exception:  # noqa: BLE001 - no picture: initials
+                return
+            if data and len(data) <= AVATAR_MAX and image_type(data):
+                call("chats.avatar", **{kind: key, "data": base64.b64encode(data).decode("ascii")})
+
+        self.photos.submit(job)
+
+    def user_photo(self, user):
+        """A person's profile photo from Graph, small when Graph has that size; None without one."""
+        if not re.fullmatch(r"[A-Za-z0-9._@-]{1,120}", user):
+            return None
+        for path in (f"users/{user}/photos/{AVATAR_PX}x{AVATAR_PX}/$value", f"users/{user}/photo/$value"):
+            try:
+                return self.ask(self.note.get, path, raw="bytes")
+            except GraphError as e:
+                if e.status not in (400, 404):
+                    raise
+        return None
+
+    def chat_picture(self, chat):
+        """A group chat's own picture: Graph has none; Teams' chat service names it (`threadProperties.picture`,
+        "URL@<address in the media store>")."""
+        s = self.teams()
+        if not s["service"].startswith("https://"):
+            return None
+        url = f"{s['service']}/v1/users/ME/conversations/{quote(chat, safe='')}?view=msnp24Equivalent"
+        r = http_client().request("GET", url, headers={"Authentication": f"skypetoken={s['token']}"}, timeout=FETCH_TIMEOUT, follow_redirects=False)
+        if r.status_code != 200:
+            return None
+        picture = ((r.json().get("threadProperties") or {}).get("picture") or "")
+        where = picture_of(picture[4:]) if picture.startswith("URL@") else None
+        return self.from_ams(where[1], AVATAR_MAX) if where and where[0] == "ams" else None
 
     # --- live -----------------------------------------------------------------
     def listen(self):
@@ -615,6 +797,8 @@ class Bridge:
                 call("chats.messages", space=event.chat_id, messages=[shown])
             if event.kind == "message" and shown:
                 self.bump(event.chat_id, event.from_me)
+                if shown["author_id"] and shown["author_id"] != self.me:
+                    self.face("person", shown["author_id"], lambda u=shown["author_id"]: self.user_photo(u))
                 if not event.from_me and not shown["mine"] and any(c["id"] == event.chat_id for c in self.chats):
                     text = shown["text"] or ("[picture]" if shown.get("attachments") else "")
                     call("chats.notify", space=event.chat_id, text=text[:300], author=shown["author"], mention=mentions_me(event.message, self.me))
@@ -637,7 +821,7 @@ class Bridge:
     def command(self, c):
         op, chat = c.get("op"), c.get("space")
         if op == "start":
-            self.start(bool(c.get("signin")))
+            self.start(bool(c.get("signin")), bool(c.get("avatars")))
         elif op == "paste":
             self.pasted.put(str(c.get("url") or ""))
         elif self.note is None:

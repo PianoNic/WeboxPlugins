@@ -54,4 +54,7 @@ fn webox_gets_the_name_heading_and_icon() {
     // What Webox checks an icon for: small, SVG, nothing that loads or runs.
     let svg = p["icon_svg"].as_str().unwrap();
     assert!(svg.len() < 1024 && svg.starts_with("<svg") && !["<script", "href", "url(", "<image"].iter().any(|b| svg.contains(b)));
+    // One colour on a transparent background (Webox draws it as a mask in its navigation's icon colour); not Teams' purple tile.
+    let colours: Vec<&str> = svg.split('"').filter(|x| x.starts_with('#')).collect();
+    assert!(!colours.is_empty() && colours.iter().all(|c| *c == "#fff") && !svg.to_lowercase().contains("5b5fc7"), "{svg}");
 }
