@@ -11,6 +11,8 @@ mod child;
 mod i18n;
 
 use child::Bridge;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use collabhost_plugin_api::{export_plugin, Host, Plugin, Schema, Values};
 use i18n::t;
 use serde_json::{json, Value};
@@ -35,10 +37,13 @@ const ACTIONS: &[&str] = &["send", "reply", "edit", "delete", "react"];
 const NOTIFY: &str = "notify";
 
 /// How Webox presents the chats (`chats.provider`, Webox 0.7 and later): in a space of their own under the service's name with
-/// this icon, or under the heading among the Webex spaces. The icon is an original one-colour glyph (a "T" in a rounded square
-/// outline, not Microsoft's logo), which Webox draws as a mask in the colour of its other navigation icons. The texts are
-/// English; Webox translates them with this plugin's table.
+/// this icon, or under the heading among the Webex spaces. The icon is a one-colour Teams-style silhouette (two people and a
+/// "T" tile, cut with masks), which Webox draws as a mask in the colour of its other navigation icons. The texts are English;
+/// Webox translates them with this plugin's table.
 const ICON: &str = include_str!("../icon.svg");
+/// The picture of messages Teams itself or an app posts (`author_id` "app:…"): the icon on a plain square, a PNG as
+/// `chats.avatar` takes it.
+const APP_PICTURE: &[u8] = include_bytes!("../app-avatar.png");
 pub(crate) fn provider() -> Value { json!({ "name": "Microsoft Teams", "section": "Teams chats", "icon_svg": ICON }) }
 
 fn install_command() -> String { format!("{} -m pip install outnote=={OUTNOTE}", if cfg!(windows) { "py -3" } else { "python3" }) }
@@ -125,7 +130,9 @@ impl OutNote {
         let (Some(host), Some(dir)) = (self.host, self.dir.clone()) else { return };
         let webox = Webox(host, self.quiet.clone());
         // Pictures of chats and people only for a Webox that takes them (`chats.avatar`).
-        let first = json!({ "op": "start", "signin": signin, "avatars": host.has("chats.avatar") }).to_string();
+        // What the bridge writes itself (system rows, links) in the person's language.
+        let first = json!({ "op": "start", "signin": signin, "avatars": host.has("chats.avatar"), "app_picture": STANDARD.encode(APP_PICTURE),
+            "strings": i18n::active_table() }).to_string();
         self.bridge = Some(Bridge::start(&self.python, dir, first, move |e| { let webox = &webox; webox.on(e) }));
     }
     fn end(&mut self) { if let Some(mut b) = self.bridge.take() { b.stop(); } }
@@ -155,7 +162,11 @@ impl Plugin for OutNote {
     }
 
     fn on_event(&mut self, name: &str, payload: &str) -> Option<String> {
-        if name == "i18n.strings" { return Some(i18n::strings(payload)); }
+        if name == "i18n.strings" {
+            let answer = i18n::strings(payload);
+            if let Some(b) = &self.bridge { b.send(&json!({ "op": "strings", "strings": i18n::active_table() })); }
+            return Some(answer);
+        }
         let op = name.strip_prefix("chats.")?;
         let mut v: Value = serde_json::from_str(payload).ok()?;
         v["op"] = op.into();

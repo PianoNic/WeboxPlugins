@@ -215,8 +215,9 @@ dependencies = [
 
 [[package]]
 name = "collabhost_outnote"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
+ "base64",
  "collabhost-plugin-api",
  "serde_json",
  "sha2",

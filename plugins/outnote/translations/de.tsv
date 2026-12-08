@@ -37,3 +37,27 @@ Opening Microsoft's sign-in page in your browser…	Die Anmeldeseite von Microso
 Microsoft says:	Microsoft meldet:
 Desktop notifications	Desktop-Benachrichtigungen
 A notification for each new Teams message, as for Webex messages (Do not disturb and Webox's notification settings apply).	Eine Benachrichtigung für jede neue Teams-Nachricht, wie bei Webex-Nachrichten (Nicht stören und die Benachrichtigungseinstellungen von Webox gelten).
+A transcript is available.	Ein Transkript ist verfügbar.
+Call ended · {duration}	Anruf beendet · {duration}
+Call ended.	Anruf beendet.
+Call recording	Anrufaufzeichnung
+Call started.	Anruf gestartet.
+Meeting ended · {duration}	Besprechung beendet · {duration}
+Meeting ended.	Besprechung beendet.
+Meeting recording	Besprechungsaufzeichnung
+Meeting started.	Besprechung gestartet.
+Missed call.	Verpasster Anruf.
+Open transcript	Transkript öffnen
+Open	Öffnen
+Play recording	Aufzeichnung abspielen
+Recording started.	Aufzeichnung gestartet.
+Someone joined the chat.	Jemand ist dem Chat beigetreten.
+Someone left the chat.	Jemand hat den Chat verlassen.
+The chat was renamed to “{title}”.	Der Chat wurde in „{title}“ umbenannt.
+The recording failed.	Die Aufzeichnung ist fehlgeschlagen.
+Transcript	Transkript
+{h} h {m} min	{h} Std. {m} Min.
+Joined the chat: {names}	Dem Chat beigetreten: {names}
+Left the chat: {names}	Chat verlassen: {names}
+{n} min	{n} Min.
+{n} s	{n} s

@@ -346,6 +346,91 @@ mod tests {
         talk(&mut cmd(), &dir, Some(&src));
     }
 
+    /// What Teams posts by itself (tests/teams-events.json, made up): calls and meetings become system rows, recordings and
+    /// transcripts a card with a link of their own, cards their text a part on each line, people joining and leaving and a new
+    /// name system rows; apps and Teams itself are authors with the app picture. In the person's language, and live too.
+    #[test]
+    fn teams_events_are_shown_as_teams_shows_them() {
+        let Some(py) = python() else { eprintln!("no Python 3.11+: skipped"); return };
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let harness = r#"
+import json, sys
+from types import SimpleNamespace
+fake, bridge, events = sys.argv[1:]
+sys.path.insert(0, fake)
+ns = {"__name__": "outnote_bridge"}
+with open(bridge, encoding="utf-8") as f:
+    exec(compile(f.read(), "bridge.py", "exec"), ns)
+with open(events, encoding="utf-8") as f:
+    samples = json.load(f)
+b = ns["Bridge"]()
+b.me = "me"
+print(json.dumps({s["name"]: b.convert(s["message"], s["chat"]) for s in samples}), flush=True)
+b.strings({"Meeting started.": "Besprechung gestartet.", "Meeting ended · {duration}": "Besprechung beendet · {duration}", "{n} min": "{n} Min.", 7: "x"})
+print(json.dumps([b.convert(s["message"], s["chat"]) for s in samples if s["name"] in ("meeting-started", "meeting-ended")]), flush=True)
+b.strings(None)
+chat = "19:meeting_abc@thread.v2"
+b.loaded[chat] = 50
+live = {"id": "l1", "messagetype": "Event/Call", "originalarrivaltime": "2026-12-01T16:00:00Z", "content": '<partlist type="started" alt=""></partlist>'}
+b.on_live(SimpleNamespace(kind="other", chat_id=chat, raw={"resourceType": "NewMessage", "resource": live}), False)
+b.on_live(SimpleNamespace(kind="other", chat_id=chat, raw={"resourceType": "ConversationUpdate", "resource": live}), False)
+b.on_live(SimpleNamespace(kind="other", chat_id=chat, raw=None), False)
+b.avatars, b.app_picture = True, b"\x89PNG app"
+b.look_up("app:polly")
+b.photos.shutdown(wait=True)
+"#;
+        let out = Command::new(&py[0]).args(&py[1..]).args(["-E", "-P", "-X", "utf8", "-u", "-c", harness])
+            .args([here.join("tests/fake"), here.join("src/bridge.py"), here.join("tests/teams-events.json")]).stdin(Stdio::null()).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let lines: Vec<serde_json::Value> = String::from_utf8(out.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let [got, de, live, avatar] = &lines[..] else { panic!("{lines:?}") };
+        let (meet, at) = ("19:meeting_abc@thread.v2", 1796133420000i64);
+        let row = |id: &str, author: &str, who: &str, kind: &str, text: &str, ms: i64| json!({ "id": id, "author": author, "author_id": who, "mine": false,
+            "published_ms": ms, "text": text, "html": "", "edited": false, "system": kind });
+        let teams = |id: &str, who: &str, text: &str, html: &str, ms: i64| json!({ "id": id, "author": "Microsoft Teams", "author_id": who, "mine": false,
+            "published_ms": ms, "text": text, "html": html, "edited": false });
+        let (graph, later) = (1796137200000i64, 1796133600000i64);
+        // The meeting's recording (the case of "Onboarding WorkshopPlay"): its title, and "Play recording" as a link of its own.
+        let video = "https://contoso-my.sharepoint.com/personal/anna/Documents/Recordings/Onboarding.mp4";
+        assert_eq!(got["recording"], teams("r1", "app:teams", &format!("\u{1f3a5} Onboarding Workshop\n\u{25b6} Play recording: {video}"),
+            &format!("<p>\u{1f3a5} <b>Onboarding Workshop</b></p><p><a href=\"{video}\">\u{25b6} Play recording</a></p>"), at));
+        assert_eq!(got["recording-failed"], row("r2", "Microsoft Teams", "app:recorder", "call", "The recording failed.", at));
+        assert_eq!(got["recording-started"], row("r3", "Microsoft Teams", "app:recorder", "call", "Recording started.", at));
+        assert_eq!(got["transcript"]["html"], "<p>\u{1f4dd} <b>Onboarding Workshop</b></p><p><a href=\"https://teams.microsoft.com/l/meetingrecap?x=1\">Open transcript</a></p>");
+        // Calls and meetings: started, ended with the longest part's length, missed; one of another kind is nothing.
+        assert_eq!(got["meeting-started"], row("e1", "Anna Berg", "u1", "call", "Meeting started.", at));
+        assert_eq!(got["meeting-ended"], row("e2", "Anna Berg", "u1", "call", "Meeting ended · 45 min", at));
+        assert_eq!(got["call-ended-short"]["text"], "Call ended · 40 s");
+        assert_eq!(got["call-missed"], row("e4", "Anna Berg", "u1", "missed_call", "Missed call.", at));
+        assert_eq!(got["call-other"], json!(null));
+        // Cards: each part a line of its own, only https links, never words run together; under the app's name or Teams'.
+        assert_eq!(got["card"], json!({ "id": "k1", "author": "Polly", "author_id": "app:polly", "mine": false, "published_ms": at,
+            "text": "Lunch poll\nPizza\n3 votes\nCloses: 12:00\nOpen poll: https://example.com/poll/1",
+            "html": "<p>Lunch poll</p><p>Pizza</p><p>3 votes</p><p>Closes: 12:00</p><p><a href=\"https://example.com/poll/1\">Open poll</a></p>", "edited": false }));
+        assert_eq!(got["graph-card"], teams("k2", "app:bot2", "Daily report\nBuild 42\npassed\nAll green\nDetails: https://example.com/build/42",
+            "<p>Daily report</p><p>Build 42</p><p>passed</p><p>All green</p><p><a href=\"https://example.com/build/42\">Details</a></p>", later));
+        // People and the chat's name.
+        assert_eq!(got["added"], row("a1", "Microsoft Teams", "app:teams", "join", "Joined the chat: Ben Kurz, Cleo Lind", at));
+        assert_eq!(got["removed"]["text"], "Someone left the chat.");
+        assert_eq!(got["renamed"], row("a3", "Microsoft Teams", "app:teams", "rename", "The chat was renamed to \u{201c}Project & Plans\u{201d}.", at));
+        assert_eq!(got["history"], json!(null));
+        // The same from Graph's eventDetail.
+        assert_eq!(got["graph-call-ended"], row("g1", "Microsoft Teams", "app:teams", "call", "Call ended · 1 h 5 min", graph));
+        assert_eq!(got["graph-recording"]["html"], "<p>\u{1f3a5} <b>Weekly sync</b></p><p><a href=\"https://contoso-my.sharepoint.com/personal/anna/Documents/Recordings/Weekly.mp4\">\u{25b6} Play recording</a></p>");
+        assert_eq!(got["graph-renamed"]["text"], "The chat was renamed to \u{201c}New name\u{201d}.");
+        assert_eq!(got["graph-added"]["text"], "Joined the chat: Ben Kurz");
+        assert_eq!(got["graph-unknown"], json!(null));
+        // A person's message stays as it was.
+        assert_eq!(got["plain"], json!({ "id": "p1", "author": "Anna Berg", "author_id": "u1", "mine": false, "published_ms": at, "text": "Hello there",
+            "html": "<p>Hello <b>there</b></p>", "edited": false }));
+        // In the person's language.
+        assert_eq!((&de[0]["text"], &de[1]["text"]), (&json!("Besprechung gestartet."), &json!("Besprechung beendet · 45 Min.")));
+        // Live: a meeting that starts (OutNote passes it on as it came) is a row in the open chat; nothing else is.
+        assert_eq!(live["args"], json!({ "space": meet, "messages": [row("l1", "Microsoft Teams", "app:teams", "call", "Meeting started.", 1796140800000)] }));
+        // An app's messages get the app picture.
+        assert_eq!(avatar["args"], json!({ "person": "app:polly", "data": "iVBORyBhcHA=" }));
+    }
+
     /// The same, frozen: the executable frozen/build.py --fake makes with the stand-in package in it.
     #[test]
     fn the_frozen_bridge_speaks_to_outnote_and_ends_with_its_input() {
