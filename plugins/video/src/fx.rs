@@ -270,14 +270,14 @@ pub fn blurred_behind(img: &Img, alpha: &[u8], strength: usize) -> Small {
     let norm = 1.0 / (k * k * 255) as f32;
     let mut pm: Vec<f32> = Vec::with_capacity(w * h * 4);
     let mut plain: Vec<f32> = Vec::with_capacity(w * h * 3);
-    for (p, &g) in s.px.chunks_exact(3).zip(&wgt) {
+    for (p, &g) in s.px.as_chunks::<3>().0.iter().zip(&wgt) {
         let g = g as f32 * norm;
         pm.extend_from_slice(&[p[0] as f32 * g, p[1] as f32 * g, p[2] as f32 * g, g]);
         plain.extend_from_slice(&[p[0] as f32, p[1] as f32, p[2] as f32]);
     }
     let r = strength.clamp(1, 8);
     for _ in 0..3 { box_f32(&mut pm, w, h, 4, r); box_f32(&mut plain, w, h, 3, r); }
-    for ((o, m), q) in s.px.chunks_exact_mut(3).zip(pm.chunks_exact(4)).zip(plain.chunks_exact(3)) {
+    for ((o, m), q) in s.px.as_chunks_mut::<3>().0.iter_mut().zip(pm.as_chunks::<4>().0.iter()).zip(plain.as_chunks::<3>().0.iter()) {
         // full trust in the weighted colour from 10 % background around the pixel; less, blended into the plain blur
         let t = (m[3] / 0.1).min(1.0);
         for c in 0..3 {

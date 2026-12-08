@@ -270,7 +270,7 @@ impl Matte {
         // guide and mask at a quarter of the frame size
         let s = Small::of(img, GUIDE_SCALE);
         let (sw, sh) = (s.w, s.h);
-        let guide: Vec<f32> = s.px.chunks_exact(3).map(|p| luma(p[0], p[1], p[2]) as f32 / 255.0).collect();
+        let guide: Vec<f32> = s.px.as_chunks::<3>().0.iter().map(|p| luma(p[0], p[1], p[2]) as f32 / 255.0).collect();
         let (mx, my) = (axis(sw, W), axis(sh, H));
         let mut p = vec![0f32; sw * sh];
         for (y, row) in p.chunks_exact_mut(sw).enumerate() {
@@ -331,12 +331,12 @@ fn curve(v: f32) -> f32 {
 pub fn guided(i: &[f32], p: &[f32], w: usize, h: usize, r: usize, eps: f32) -> (Vec<f32>, Vec<f32>) {
     let mut m: Vec<f32> = i.iter().zip(p).flat_map(|(&i, &p)| [i, p, i * i, i * p]).collect();
     box_f32(&mut m, w, h, 4, r);
-    let mut ab: Vec<f32> = m.chunks_exact(4).flat_map(|v| {
+    let mut ab: Vec<f32> = m.as_chunks::<4>().0.iter().flat_map(|v| {
         let a = (v[3] - v[0] * v[1]) / (v[2] - v[0] * v[0] + eps);
         [a, v[1] - a * v[0]]
     }).collect();
     box_f32(&mut ab, w, h, 2, r);
-    ab.chunks_exact(2).map(|v| (v[0], v[1])).unzip()
+    ab.as_chunks::<2>().0.iter().map(|v| (v[0], v[1])).unzip()
 }
 
 /// Runs `f(band, first row)` on horizontal bands of a `w` x `h` one-byte-per-pixel image, on up to 4 scoped threads.
