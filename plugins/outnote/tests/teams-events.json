@@ -1,0 +1,530 @@
+[
+ {
+  "name": "recording",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "r1",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<URIObject type=\"Video.2/CallRecording.1\" uri=\"https://eu-api.asm.skype.com/v1/objects/0-weu-d9-rec\" url_thumbnail=\"https://eu-api.asm.skype.com/v1/objects/0-weu-d9-rec/views/thumbnail\"><Title>Onboarding Workshop</Title><Description/><a href=\"https://contoso-my.sharepoint.com/personal/anna/Documents/Recordings/Onboarding.mp4\">Play</a><OriginalName v=\"Onboarding Workshop\"/><RecordingStatus status=\"Success\" code=\"200\"/><RecordingContent timestamp=\"2026-12-01T13:57:00Z\" duration=\"2712\"><item type=\"amsVideo\" uri=\"https://eu-api.asm.skype.com/v1/objects/0-weu-d9-rec\"/></RecordingContent></URIObject>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "r1",
+    "messagetype": "RichText/Media_CallRecording",
+    "content": "<URIObject type=\"Video.2/CallRecording.1\" uri=\"https://eu-api.asm.skype.com/v1/objects/0-weu-d9-rec\" url_thumbnail=\"https://eu-api.asm.skype.com/v1/objects/0-weu-d9-rec/views/thumbnail\"><Title>Onboarding Workshop</Title><Description/><a href=\"https://contoso-my.sharepoint.com/personal/anna/Documents/Recordings/Onboarding.mp4\">Play</a><OriginalName v=\"Onboarding Workshop\"/><RecordingStatus status=\"Success\" code=\"200\"/><RecordingContent timestamp=\"2026-12-01T13:57:00Z\" duration=\"2712\"><item type=\"amsVideo\" uri=\"https://eu-api.asm.skype.com/v1/objects/0-weu-d9-rec\"/></RecordingContent></URIObject>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "recording-failed",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "r2",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "application": {
+     "id": "recorder",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<URIObject type=\"Video.2/CallRecording.1\"><Title>Onboarding Workshop</Title><RecordingStatus status=\"Failure\" code=\"500\"/></URIObject>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "r2",
+    "messagetype": "RichText/Media_CallRecording",
+    "content": "<URIObject type=\"Video.2/CallRecording.1\"><Title>Onboarding Workshop</Title><RecordingStatus status=\"Failure\" code=\"500\"/></URIObject>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "recording-started",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "r3",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "application": {
+     "id": "recorder",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<URIObject type=\"Video.2/CallRecording.1\"><Title>Onboarding Workshop</Title><RecordingStatus status=\"Initial\"/></URIObject>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "r3",
+    "messagetype": "RichText/Media_CallRecording",
+    "content": "<URIObject type=\"Video.2/CallRecording.1\"><Title>Onboarding Workshop</Title><RecordingStatus status=\"Initial\"/></URIObject>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "transcript",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "t1",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "application": {
+     "id": "recorder",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<URIObject type=\"Transcript/CallTranscript.1\"><Title>Onboarding Workshop</Title><a href=\"https://teams.microsoft.com/l/meetingrecap?x=1\">Transcript</a></URIObject>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "t1",
+    "messagetype": "RichText/Media_CallTranscript",
+    "content": "<URIObject type=\"Transcript/CallTranscript.1\"><Title>Onboarding Workshop</Title><a href=\"https://teams.microsoft.com/l/meetingrecap?x=1\">Transcript</a></URIObject>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "meeting-started",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "e1",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": "Anna Berg"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<partlist type=\"started\" alt=\"\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name></part></partlist>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "e1",
+    "messagetype": "Event/Call",
+    "content": "<partlist type=\"started\" alt=\"\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name></part></partlist>",
+    "imdisplayname": "Anna Berg",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "meeting-ended",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "e2",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": "Anna Berg"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<ended/><partlist type=\"ended\" alt=\"\" callId=\"c\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name><duration>2712.4</duration></part><part identity=\"8:orgid:me\"><name>Me</name><duration>1200</duration></part></partlist>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "e2",
+    "messagetype": "Event/Call",
+    "content": "<ended/><partlist type=\"ended\" alt=\"\" callId=\"c\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name><duration>2712.4</duration></part><part identity=\"8:orgid:me\"><name>Me</name><duration>1200</duration></part></partlist>",
+    "imdisplayname": "Anna Berg",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "call-ended-short",
+  "chat": "19:u1_me@unq.gbl.spaces",
+  "message": {
+   "id": "e3",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": "Anna Berg"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<partlist type=\"ended\" alt=\"\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name><duration>40</duration></part></partlist>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "e3",
+    "messagetype": "Event/Call",
+    "content": "<partlist type=\"ended\" alt=\"\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name><duration>40</duration></part></partlist>",
+    "imdisplayname": "Anna Berg",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "call-missed",
+  "chat": "19:u1_me@unq.gbl.spaces",
+  "message": {
+   "id": "e4",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": "Anna Berg"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<partlist type=\"missed\" alt=\"\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name></part></partlist>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "e4",
+    "messagetype": "Event/Call",
+    "content": "<partlist type=\"missed\" alt=\"\"><part identity=\"8:orgid:u1\"><name>Anna Berg</name></part></partlist>",
+    "imdisplayname": "Anna Berg",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "call-other",
+  "chat": "19:u1_me@unq.gbl.spaces",
+  "message": {
+   "id": "e5",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": "Anna Berg"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<partlist type=\"something\" alt=\"\"></partlist>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "e5",
+    "messagetype": "Event/Call",
+    "content": "<partlist type=\"something\" alt=\"\"></partlist>",
+    "imdisplayname": "Anna Berg",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "card",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "k1",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "application": {
+     "id": "polly",
+     "displayName": "Polly"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<URIObject type=\"SWIFT.1\" url_thumbnail=\"x\"><Title>Card</Title><Description>Card</Description><Swift b64=\"eyJ0eXBlIjogIm1lc3NhZ2UvY2FyZCIsICJhdHRhY2htZW50cyI6IFt7ImNvbnRlbnRUeXBlIjogImFwcGxpY2F0aW9uL3ZuZC5taWNyb3NvZnQuY2FyZC5hZGFwdGl2ZSIsICJjb250ZW50IjogeyJ0eXBlIjogIkFkYXB0aXZlQ2FyZCIsICJ2ZXJzaW9uIjogIjEuNCIsICJib2R5IjogW3sidHlwZSI6ICJUZXh0QmxvY2siLCAidGV4dCI6ICJMdW5jaCBwb2xsIiwgIndlaWdodCI6ICJib2xkZXIifSwgeyJ0eXBlIjogIkNvbHVtblNldCIsICJjb2x1bW5zIjogW3sidHlwZSI6ICJDb2x1bW4iLCAiaXRlbXMiOiBbeyJ0eXBlIjogIlRleHRCbG9jayIsICJ0ZXh0IjogIlBpenphIn1dfSwgeyJ0eXBlIjogIkNvbHVtbiIsICJpdGVtcyI6IFt7InR5cGUiOiAiVGV4dEJsb2NrIiwgInRleHQiOiAiMyB2b3RlcyJ9XX1dfSwgeyJ0eXBlIjogIkZhY3RTZXQiLCAiZmFjdHMiOiBbeyJ0aXRsZSI6ICJDbG9zZXMiLCAidmFsdWUiOiAiMTI6MDAifV19LCB7InR5cGUiOiAiSW1hZ2UiLCAidXJsIjogImh0dHBzOi8vZXhhbXBsZS5jb20veC5wbmciLCAiYWx0VGV4dCI6ICJsb2dvIn1dLCAiYWN0aW9ucyI6IFt7InR5cGUiOiAiQWN0aW9uLk9wZW5VcmwiLCAidGl0bGUiOiAiT3BlbiBwb2xsIiwgInVybCI6ICJodHRwczovL2V4YW1wbGUuY29tL3BvbGwvMSJ9LCB7InR5cGUiOiAiQWN0aW9uLlN1Ym1pdCIsICJ0aXRsZSI6ICJWb3RlIn0sIHsidHlwZSI6ICJBY3Rpb24uT3BlblVybCIsICJ0aXRsZSI6ICJCYWQiLCAidXJsIjogImh0dHA6Ly9leGFtcGxlLmNvbS9wbGFpbiJ9XX19XX0=\"/></URIObject>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "k1",
+    "messagetype": "RichText/Media_Card",
+    "content": "<URIObject type=\"SWIFT.1\" url_thumbnail=\"x\"><Title>Card</Title><Description>Card</Description><Swift b64=\"eyJ0eXBlIjogIm1lc3NhZ2UvY2FyZCIsICJhdHRhY2htZW50cyI6IFt7ImNvbnRlbnRUeXBlIjogImFwcGxpY2F0aW9uL3ZuZC5taWNyb3NvZnQuY2FyZC5hZGFwdGl2ZSIsICJjb250ZW50IjogeyJ0eXBlIjogIkFkYXB0aXZlQ2FyZCIsICJ2ZXJzaW9uIjogIjEuNCIsICJib2R5IjogW3sidHlwZSI6ICJUZXh0QmxvY2siLCAidGV4dCI6ICJMdW5jaCBwb2xsIiwgIndlaWdodCI6ICJib2xkZXIifSwgeyJ0eXBlIjogIkNvbHVtblNldCIsICJjb2x1bW5zIjogW3sidHlwZSI6ICJDb2x1bW4iLCAiaXRlbXMiOiBbeyJ0eXBlIjogIlRleHRCbG9jayIsICJ0ZXh0IjogIlBpenphIn1dfSwgeyJ0eXBlIjogIkNvbHVtbiIsICJpdGVtcyI6IFt7InR5cGUiOiAiVGV4dEJsb2NrIiwgInRleHQiOiAiMyB2b3RlcyJ9XX1dfSwgeyJ0eXBlIjogIkZhY3RTZXQiLCAiZmFjdHMiOiBbeyJ0aXRsZSI6ICJDbG9zZXMiLCAidmFsdWUiOiAiMTI6MDAifV19LCB7InR5cGUiOiAiSW1hZ2UiLCAidXJsIjogImh0dHBzOi8vZXhhbXBsZS5jb20veC5wbmciLCAiYWx0VGV4dCI6ICJsb2dvIn1dLCAiYWN0aW9ucyI6IFt7InR5cGUiOiAiQWN0aW9uLk9wZW5VcmwiLCAidGl0bGUiOiAiT3BlbiBwb2xsIiwgInVybCI6ICJodHRwczovL2V4YW1wbGUuY29tL3BvbGwvMSJ9LCB7InR5cGUiOiAiQWN0aW9uLlN1Ym1pdCIsICJ0aXRsZSI6ICJWb3RlIn0sIHsidHlwZSI6ICJBY3Rpb24uT3BlblVybCIsICJ0aXRsZSI6ICJCYWQiLCAidXJsIjogImh0dHA6Ly9leGFtcGxlLmNvbS9wbGFpbiJ9XX19XX0=\"/></URIObject>",
+    "imdisplayname": "Polly",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "graph-card",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "k2",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T14:00:00Z",
+   "from": {
+    "application": {
+     "id": "bot2",
+     "displayName": null
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<p>Daily report</p><attachment id=\"a1\"></attachment>"
+   },
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "application/vnd.microsoft.card.hero",
+     "content": "{\"title\": \"Build 42\", \"subtitle\": \"passed\", \"text\": \"All green\", \"buttons\": [{\"type\": \"openUrl\", \"title\": \"Details\", \"value\": \"https://example.com/build/42\"}]}"
+    }
+   ]
+  }
+ },
+ {
+  "name": "added",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "a1",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<addmember><eventtime>1796126400000</eventtime><initiator>8:orgid:u1</initiator><detailedinitiatorinfo><friendlyName>Anna Berg</friendlyName></detailedinitiatorinfo><target>8:orgid:u2</target><detailedtargetinfo><id>8:orgid:u2</id><friendlyName>Ben Kurz</friendlyName></detailedtargetinfo><target>8:orgid:u3</target><detailedtargetinfo><id>8:orgid:u3</id><friendlyName>Cleo Lind</friendlyName></detailedtargetinfo></addmember>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "a1",
+    "messagetype": "ThreadActivity/AddMember",
+    "content": "<addmember><eventtime>1796126400000</eventtime><initiator>8:orgid:u1</initiator><detailedinitiatorinfo><friendlyName>Anna Berg</friendlyName></detailedinitiatorinfo><target>8:orgid:u2</target><detailedtargetinfo><id>8:orgid:u2</id><friendlyName>Ben Kurz</friendlyName></detailedtargetinfo><target>8:orgid:u3</target><detailedtargetinfo><id>8:orgid:u3</id><friendlyName>Cleo Lind</friendlyName></detailedtargetinfo></addmember>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "removed",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "a2",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<deletemember><eventtime>1796126400000</eventtime><initiator>8:orgid:u1</initiator><target>8:orgid:u2</target></deletemember>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "a2",
+    "messagetype": "ThreadActivity/DeleteMember",
+    "content": "<deletemember><eventtime>1796126400000</eventtime><initiator>8:orgid:u1</initiator><target>8:orgid:u2</target></deletemember>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "renamed",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "a3",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<topicupdate><eventtime>1796126400000</eventtime><initiator>8:orgid:u1</initiator><value>Project &amp; Plans</value></topicupdate>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "a3",
+    "messagetype": "ThreadActivity/TopicUpdate",
+    "content": "<topicupdate><eventtime>1796126400000</eventtime><initiator>8:orgid:u1</initiator><value>Project &amp; Plans</value></topicupdate>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "history",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "a4",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": ""
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<historydisclosedupdate><eventtime>1</eventtime><value>true</value></historydisclosedupdate>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "a4",
+    "messagetype": "ThreadActivity/HistoryDisclosedUpdate",
+    "content": "<historydisclosedupdate><eventtime>1</eventtime><value>true</value></historydisclosedupdate>",
+    "imdisplayname": "",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "name": "graph-call-ended",
+  "chat": "19:u1_me@unq.gbl.spaces",
+  "message": {
+   "id": "g1",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T15:00:00Z",
+   "from": null,
+   "body": {
+    "contentType": "html",
+    "content": "<systemEventMessage/>"
+   },
+   "eventDetail": {
+    "@odata.type": "#microsoft.graph.callEndedEventMessageDetail",
+    "callDuration": "PT1H5M3S",
+    "callEventType": "call"
+   }
+  }
+ },
+ {
+  "name": "graph-recording",
+  "chat": "19:meeting_abc@thread.v2",
+  "message": {
+   "id": "g2",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T15:00:00Z",
+   "from": null,
+   "body": {
+    "contentType": "html",
+    "content": "<systemEventMessage/>"
+   },
+   "eventDetail": {
+    "@odata.type": "#microsoft.graph.callRecordingEventMessageDetail",
+    "callRecordingDisplayName": "Weekly sync",
+    "callRecordingStatus": "success",
+    "callRecordingUrl": "https://contoso-my.sharepoint.com/personal/anna/Documents/Recordings/Weekly.mp4"
+   }
+  }
+ },
+ {
+  "name": "graph-renamed",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "g3",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T15:00:00Z",
+   "from": null,
+   "body": {
+    "contentType": "html",
+    "content": "<systemEventMessage/>"
+   },
+   "eventDetail": {
+    "@odata.type": "#microsoft.graph.chatRenamedEventMessageDetail",
+    "chatDisplayName": "New name"
+   }
+  }
+ },
+ {
+  "name": "graph-added",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "g4",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T15:00:00Z",
+   "from": null,
+   "body": {
+    "contentType": "html",
+    "content": "<systemEventMessage/>"
+   },
+   "eventDetail": {
+    "@odata.type": "#microsoft.graph.membersAddedEventMessageDetail",
+    "members": [
+     {
+      "id": "u2",
+      "displayName": "Ben Kurz"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "graph-unknown",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "g5",
+   "messageType": "systemEventMessage",
+   "createdDateTime": "2026-12-01T15:00:00Z",
+   "from": null,
+   "body": {
+    "contentType": "html",
+    "content": "<systemEventMessage/>"
+   },
+   "eventDetail": {
+    "@odata.type": "#microsoft.graph.teamsAppInstalledEventMessageDetail"
+   }
+  }
+ },
+ {
+  "name": "plain",
+  "chat": "19:group1@thread.v2",
+  "message": {
+   "id": "p1",
+   "messageType": "message",
+   "createdDateTime": "2026-12-01T13:57:00Z",
+   "from": {
+    "user": {
+     "id": "u1",
+     "displayName": "Anna Berg"
+    }
+   },
+   "body": {
+    "contentType": "html",
+    "content": "<p>Hello <b>there</b></p>"
+   },
+   "attachments": [],
+   "_native": {
+    "id": "p1",
+    "messagetype": "RichText/Html",
+    "content": "<p>Hello <b>there</b></p>",
+    "imdisplayname": "Anna Berg",
+    "properties": {}
+   }
+  }
+ }
+]

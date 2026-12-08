@@ -34,6 +34,14 @@ pub(crate) fn answer(lang: &str) -> String {
     format!("{{\"strings\":{{{}}}}}", body.join(","))
 }
 
+/// The active language's table as a JSON object (English -> translation; empty for English), for texts the bridge writes.
+pub(crate) fn active_table() -> serde_json::Value {
+    match ACTIVE.load(Ordering::Relaxed) {
+        0 => serde_json::json!({}),
+        i => serde_json::Value::Object(table(i - 1).iter().map(|(e, t)| (e.to_string(), t.clone().into())).collect()),
+    }
+}
+
 /// Remembers the language of an `{"lang", "fallbacks"}` object for [`t`]; returns the code.
 fn remember(payload: &str) -> String {
     let lang = Values::parse(payload).text("lang").unwrap_or("").to_string();

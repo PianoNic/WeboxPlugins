@@ -9,6 +9,10 @@ fn every_text_has_a_german_one() {
         .collect::<Vec<_>>();
     let mut more = shown(include_str!("bridge.py"));
     assert!(more.len() >= 7, "{more:?}");
+    // What the bridge writes into chats itself: every `tr("...")`.
+    let written: Vec<&str> = include_str!("bridge.py").split("tr(\"").skip(1).filter_map(|x| x.split_once("\")").map(|y| y.0)).collect();
+    assert!(written.len() >= 20 && written.contains(&"Play recording"), "{written:?}");
+    more.extend(written);
     more.extend(shown(include_str!("lib.rs")));
     more.extend(["OutNote", "Teams chats", "Sign in to Microsoft Teams", "Opening Microsoft's sign-in page in your browser…", "Microsoft says:",
         "1. Sign in on Microsoft's page in your browser. If it did not open, open this address: {uri}",
@@ -51,10 +55,22 @@ fn off_or_not_signed_in_nothing_runs() {
 fn webox_gets_the_name_heading_and_icon() {
     let p = provider();
     assert_eq!((p["name"].as_str(), p["section"].as_str()), (Some("Microsoft Teams"), Some("Teams chats")));
-    // What Webox checks an icon for: small, SVG, nothing that loads or runs.
+    // What Webox checks an icon for: small, SVG, nothing that loads or runs, only references inside the file (its masks).
     let svg = p["icon_svg"].as_str().unwrap();
-    assert!(svg.len() < 1024 && svg.starts_with("<svg") && !["<script", "href", "url(", "<image"].iter().any(|b| svg.contains(b)));
-    // One colour on a transparent background (Webox draws it as a mask in its navigation's icon colour); not Teams' purple tile.
+    assert!(svg.len() < 2048 && svg.starts_with("<svg") && !["<script", "href", "<image", "<metadata", "c2pa"].iter().any(|b| svg.contains(b)));
+    assert!(svg.split("url(").skip(1).all(|r| r.starts_with('#')) && svg.matches("<mask ").count() == 2, "{svg}");
+    // A square view box, as Webox's navigation icons have.
+    assert!(svg.contains(r#"viewBox="3 4 38 38""#));
+    // One colour on a transparent background (Webox draws it as a mask in its navigation's icon colour): white shapes, black
+    // only for what the masks cut out.
     let colours: Vec<&str> = svg.split('"').filter(|x| x.starts_with('#')).collect();
-    assert!(!colours.is_empty() && colours.iter().all(|c| *c == "#fff") && !svg.to_lowercase().contains("5b5fc7"), "{svg}");
+    assert!(!colours.is_empty() && colours.iter().all(|c| *c == "#fff" || *c == "#000"), "{svg}");
+    let outside_masks = svg.split("</defs>").nth(1).unwrap();
+    assert!(!outside_masks.contains("#000") && !svg.to_lowercase().contains("5b5fc7"), "{svg}");
+}
+
+#[test]
+fn apps_have_a_picture_webox_takes() {
+    // `chats.avatar`: a PNG of at most 1 MB.
+    assert!(APP_PICTURE.starts_with(b"\x89PNG\r\n\x1a\n") && APP_PICTURE.len() < 16 << 10);
 }

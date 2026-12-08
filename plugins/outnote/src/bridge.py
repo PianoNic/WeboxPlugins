@@ -372,6 +372,250 @@ def sender_of(message):
     return f.get("user") or f.get("application") or {}
 
 
+# What the bridge itself writes into chats (system rows, the links of recordings and cards), in the person's language: the
+# plugin sends its table (`strings`) at the start and when the language changes.
+STRINGS = {}
+
+
+def tr(en):
+    return STRINGS.get(en) or en
+
+
+TEAMS = "Microsoft Teams"  # the author of what Teams itself or an app without a name posts
+APP = "app:"  # the `author_id` of an app: its avatar is the plugin's app picture, never a person's photo
+SKIP = {}  # a Teams event that is shown as nothing
+CARD = "application/vnd.microsoft.card."
+CARD_LINES = 200  # lines taken from one card
+
+
+def _xml(content, tag):
+    """The text of the first `<tag>` element (unescaped), or ""."""
+    m = re.search(rf"<{tag}\b[^>]*>(.*?)</{tag}>", content, flags=re.I | re.S)
+    return unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip() if m else ""
+
+
+def _names(content, block):
+    """The people an event names: the `<friendlyName>`s in its `<block>`s (`detailedtargetinfo`)."""
+    found = re.findall(rf"<{block}\b[^>]*>(.*?)</{block}>", content, flags=re.I | re.S)
+    return [n for n in (_xml(b, "friendlyName") for b in found) if n]
+
+
+def seconds(iso):
+    """An ISO 8601 duration ("PT1H2M3.5S", Graph's `callDuration`) in seconds; None for anything else."""
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?", iso or "")
+    if not m or not any(m.groups()):
+        return None
+    d, h, mi, s = m.groups()
+    return int(d or 0) * 86400 + int(h or 0) * 3600 + int(mi or 0) * 60 + float(s or 0)
+
+
+def length(secs):
+    """A call's length: "40 s", "45 min", "1 h 5 min"."""
+    secs = int(round(secs))
+    if secs < 60:
+        return tr("{n} s").replace("{n}", str(secs))
+    minutes = (secs + 30) // 60
+    if minutes < 60:
+        return tr("{n} min").replace("{n}", str(minutes))
+    return tr("{h} h {m} min").replace("{h}", str(minutes // 60)).replace("{m}", str(minutes % 60))
+
+
+def call_row(kind, meeting, secs=None):
+    """A call or meeting that started, ended (with its length) or was missed, as a system row."""
+    if kind == "started":
+        return {"system": "call", "text": tr("Meeting started.") if meeting else tr("Call started.")}
+    if kind == "ended":
+        if secs:
+            text = tr("Meeting ended · {duration}") if meeting else tr("Call ended · {duration}")
+            return {"system": "call", "text": text.replace("{duration}", length(secs))}
+        return {"system": "call", "text": tr("Meeting ended.") if meeting else tr("Call ended.")}
+    if kind == "missed":
+        return {"system": "missed_call", "text": tr("Missed call.")}
+    return SKIP
+
+
+def people_row(kind, names):
+    """People added to the chat or gone from it, as a system row."""
+    who = ", ".join(names)
+    if kind == "join":
+        return {"system": "join", "text": tr("Joined the chat: {names}").replace("{names}", who) if who else tr("Someone joined the chat.")}
+    return {"system": "leave", "text": tr("Left the chat: {names}").replace("{names}", who) if who else tr("Someone left the chat.")}
+
+
+def renamed_row(title):
+    if not title:
+        return SKIP
+    return {"system": "rename", "text": tr("The chat was renamed to “{title}”.").replace("{title}", title)}
+
+
+def link_card(icon, title, links, lines=()):
+    """A small card: the title in bold, lines of text, then each link on its own line (`links`: [(label, address)], only plain
+    https addresses become links). As {"text", "html"}: never words run together."""
+    html, text = [], []
+    if title:
+        html.append(f"<p>{icon} <b>{escape(title)}</b></p>" if icon else f"<p><b>{escape(title)}</b></p>")
+        text.append(f"{icon} {title}" if icon else title)
+    for line in lines:
+        html.append(f"<p>{escape(line)}</p>")
+        text.append(line)
+    for label, url in links:
+        if _plain_https(url):
+            html.append(f'<p><a href="{escape(url)}">{escape(label)}</a></p>')
+            text.append(f"{label}: {url}")
+    return {"text": "\n".join(text), "html": "".join(html)}
+
+
+def recording(title, status, url, meeting):
+    """A meeting's or call's recording: a card with its title and a separate link to play it; one that failed or is still
+    being made, a system row."""
+    status = (status or "").lower()
+    if status in ("failure", "failed", "error"):
+        return {"system": "call", "text": tr("The recording failed.")}
+    if not _plain_https(url):
+        return {"system": "call", "text": tr("Recording started.")} if status in ("initial", "started", "chunkfinished", "") else SKIP
+    title = title or (tr("Meeting recording") if meeting else tr("Call recording"))
+    return link_card("\U0001f3a5", title, [("▶ " + tr("Play recording"), url)])
+
+
+def card_parts(card, lines, links, depth=0):
+    """The text of a card (an adaptive card, or a hero / thumbnail card), each part a line of its own, and its links."""
+    if depth > 30 or len(lines) >= CARD_LINES:
+        return
+    if isinstance(card, list):
+        for x in card:
+            card_parts(x, lines, links, depth + 1)
+        return
+    if not isinstance(card, dict):
+        return
+
+    def add(text):
+        text = re.sub(r"\s+", " ", str(text or "")).strip()
+        if text and len(lines) < CARD_LINES:
+            lines.append(text)
+
+    kind = str(card.get("type") or "")
+    if kind == "TextBlock":
+        add(card.get("text"))
+    elif kind == "RichTextBlock":
+        add(" ".join(str(i.get("text") or "") if isinstance(i, dict) else str(i) for i in card.get("inlines") or []))
+    elif kind == "FactSet":
+        for f in card.get("facts") or []:
+            if isinstance(f, dict):
+                add(f"{f.get('title') or ''}: {f.get('value') or ''}".strip(": "))
+    elif kind in ("Action.OpenUrl", "openUrl"):
+        links.append((str(card.get("title") or card.get("url") or card.get("value") or ""), str(card.get("url") or card.get("value") or "")))
+    elif not kind or kind == "AdaptiveCard":
+        for key in ("title", "subtitle", "text"):  # hero and thumbnail cards
+            if isinstance(card.get(key), str):
+                add(card[key])
+    for key in ("body", "items", "columns", "card", "content", "actions", "buttons"):
+        if key in card and not (key == "content" and isinstance(card[key], str)):
+            card_parts(card[key], lines, links, depth + 1)
+
+
+def cards_of(message):
+    """The cards of a message: Graph's card attachments, or the chat service's `<Swift b64="...">` (a card message)."""
+    cards = []
+    for a in message.get("attachments") or []:
+        if str(a.get("contentType") or "").startswith(CARD):
+            cards.append(_json(a.get("content")))
+    native = message.get("_native") or {}
+    swift = re.search(r'<Swift\b[^>]*\bb64="([^"]*)"', native.get("content") or "", flags=re.I)
+    if swift:
+        try:
+            data = json.loads(base64.b64decode(swift.group(1) + "==", validate=False))
+            cards += [x.get("content") for x in (data.get("attachments") or []) if isinstance(x, dict)]
+        except (ValueError, AttributeError):
+            pass
+    return [c for c in cards if isinstance(c, dict)]
+
+
+def uri_object(content, meeting):
+    """A `<URIObject>` (recordings, transcripts and other media Teams posts): a card with its title and its link."""
+    tag = re.search(r"<URIObject\b[^>]*>", content, flags=re.I)
+    kind = _tag_attr(tag.group(0), "type") if tag else ""
+    title = _xml(content, "Title")
+    a = re.search(r"<a\b[^>]*>", content, flags=re.I)
+    url = _tag_attr(a.group(0), "href") if a else ""
+    if "callrecording" in kind.lower():
+        status = re.search(r"<RecordingStatus\b[^>]*>", content, flags=re.I)
+        video = re.search(r'<item\b[^>]*type="onedriveForBusinessVideo"[^>]*>', content, flags=re.I)
+        url = url if _plain_https(url) else (_tag_attr(video.group(0), "uri") if video else "")
+        return recording(title, _tag_attr(status.group(0), "status") if status else "", url, meeting)
+    if "transcript" in kind.lower():
+        return link_card("\U0001f4dd", title or tr("Transcript"), [(tr("Open transcript"), url)])
+    name = title or (_tag_attr(re.search(r"<OriginalName\b[^>]*>", content, flags=re.I).group(0), "v") if "<OriginalName" in content else "")
+    return link_card("", name, [(tr("Open"), url)]) if name or _plain_https(url) else SKIP
+
+
+def teams_event(m, meeting=False):
+    """What Teams posts by itself rather than a person's text: calls and meetings (started, ended with their length, missed),
+    recordings and transcripts, people joining and leaving, a new chat name, cards. {"system", "text"} for a system row,
+    {"text", "html"} for a message shown in their place, SKIP for one shown as nothing, None for an ordinary message.
+    From the chat service's own message (`_native`: `messagetype` and its XML) or Graph's `eventDetail`."""
+    native = m.get("_native") or {}
+    kind = str(native.get("messagetype") or "")
+    content = native.get("content") or ((m.get("body") or {}).get("content") or "")
+    if kind == "Event/Call" or (kind.startswith("Event/") and "<partlist" in content):
+        part = re.search(r"<partlist\b[^>]*>", content, flags=re.I)
+        durations = [float(x) for x in re.findall(r"<duration>\s*(\d+(?:\.\d+)?)\s*</duration>", content, flags=re.I)]
+        return call_row(_tag_attr(part.group(0), "type").lower() if part else "", meeting, max(durations, default=0))
+    if kind.startswith("ThreadActivity/"):
+        what = kind.split("/", 1)[1].lower()
+        if what in ("addmember", "memberjoined"):
+            return people_row("join", _names(content, "detailedtargetinfo"))
+        if what in ("deletemember", "memberleft"):
+            return people_row("leave", _names(content, "detailedtargetinfo"))
+        if what == "topicupdate":
+            return renamed_row(_xml(content, "value"))
+        return SKIP
+    if "<URIObject" in content and (kind.startswith("RichText/Media_") or not kind):
+        if kind == "RichText/Media_Card" or "<Swift" in content:
+            return card_message(m, own=False)
+        return uri_object(content, meeting)
+    detail = m.get("eventDetail") or {}
+    which = str(detail.get("@odata.type") or "").rsplit(".", 1)[-1]
+    people = [((x or {}).get("displayName") or "") for x in detail.get("members") or []]
+    if which == "callStartedEventMessageDetail":
+        return call_row("started", meeting)
+    if which == "callEndedEventMessageDetail":
+        return call_row("ended", meeting, seconds(detail.get("callDuration")))
+    if which == "callRecordingEventMessageDetail":
+        return recording(detail.get("callRecordingDisplayName"), detail.get("callRecordingStatus"), detail.get("callRecordingUrl"), meeting)
+    if which == "callTranscriptEventMessageDetail":
+        return {"system": "call", "text": tr("A transcript is available.")}
+    if which in ("membersAddedEventMessageDetail", "membersJoinedEventMessageDetail"):
+        return people_row("join", [p for p in people if p])
+    if which in ("membersDeletedEventMessageDetail", "membersLeftEventMessageDetail"):
+        return people_row("leave", [p for p in people if p])
+    if which == "chatRenamedEventMessageDetail":
+        return renamed_row(detail.get("chatDisplayName"))
+    if m.get("messageType") == "message" and cards_of(m):
+        return card_message(m)
+    return None
+
+
+def card_message(m, own=True):
+    """A message with cards (a bot's, an app's): its own text (unless it is the card's XML), then each card's text and links, a
+    part on each line."""
+    html, _ = html_of(m) if own else ("", [])
+    own = text_of(m) if own else ""
+    lines, links = [], []
+    card_parts(cards_of(m), lines, links)
+    card = link_card("", "", [(label or url, url) for label, url in links], lines)
+    if not card["text"] and not own:
+        return SKIP
+    return {"text": "\n".join(x for x in (own, card["text"]) if x), "html": (html if own else "") + card["html"]}
+
+
+def from_live(resource, chat):
+    """A chat service message that OutNote's live connection does not turn into a message (`Event/*`, `ThreadActivity/*`), in
+    the shape `teams_event` reads."""
+    return {"id": resource.get("id"), "messageType": "systemEventMessage", "chatId": chat,
+            "createdDateTime": resource.get("originalarrivaltime") or resource.get("composetime"), "from": None,
+            "body": {"contentType": "html", "content": resource.get("content") or ""}, "_native": resource}
+
+
 class Bridge:
     def __init__(self):
         self.note = None
@@ -387,6 +631,7 @@ class Bridge:
         self.pictures = {}  # (chat, message, attachment) -> where it is: (kind, address)
         self.faces = {}  # chat or person -> when its picture was last looked up (`chats.avatar`)
         self.avatars = False  # Webox takes `chats.avatar`
+        self.app_picture = b""  # the picture of apps' messages (PNG), from the plugin
         self.session = None  # Teams' chat service: {"token", "service", "ams", "until"}
         self.photos = ThreadPoolExecutor(2)
         self.listed, self.relist = 0.0, False
@@ -427,9 +672,21 @@ class Bridge:
         t.daemon = True
         t.start()
 
+    @staticmethod
+    def strings(table):
+        """The plugin's translations for what the bridge writes itself (`tr`)."""
+        STRINGS.clear()
+        if isinstance(table, dict):
+            STRINGS.update({k: v for k, v in table.items() if isinstance(k, str) and isinstance(v, str)})
+
     # --- sign-in --------------------------------------------------------------
-    def start(self, signin, avatars=False):
+    def start(self, signin, avatars=False, app_picture="", strings=None):
         self.avatars = avatars
+        try:
+            self.app_picture = base64.b64decode(app_picture or "", validate=True)
+        except ValueError:
+            self.app_picture = b""
+        self.strings(strings)
 
         def job():
             nonlocal signin
@@ -519,7 +776,8 @@ class Bridge:
     def convert(self, m, chat=None):
         """A Teams message as Webox's external chats take it (docs/plugins.md, "External chats"); None for what is no message.
         Remembers what it gave, and where the pictures are."""
-        if m.get("messageType") != "message":
+        event = teams_event(m, meeting=bool(chat) and "meeting_" in chat)
+        if event is SKIP or (m.get("messageType") != "message" and event is None):
             return None
         who = sender_of(m)
         mid = str(m.get("id"))
@@ -527,10 +785,20 @@ class Bridge:
             "id": mid, "author": who.get("displayName") or "", "author_id": who.get("id") or "",
             "mine": bool(self.me) and who.get("id") == self.me, "published_ms": iso_ms(m.get("createdDateTime")),
         }
+        # Posted by Teams itself or an app, not a person: under the app's name (or Teams'), with the app's picture.
+        app = (m.get("from") or {}).get("application")
+        if app or not who or (event is not None and not shown["author"]):
+            shown |= {"author": shown["author"] or TEAMS, "author_id": APP + ((app or {}).get("id") or "teams"), "mine": False}
         if m.get("deletedDateTime"):
             return {**shown, "text": "", "html": "", "edited": False, "deleted": True}
+        if event and "system" in event:
+            shown |= {"text": event["text"], "html": "", "edited": False, "system": event["system"]}
+            self.remember(chat, mid, shown)
+            return shown
         html, pictures = html_of(m)
         text = text_of(m)
+        if event:
+            html, text, pictures = event["html"], event["text"], []
         files = []
         for a in m.get("attachments") or []:
             name = a.get("name") or ""
@@ -557,11 +825,21 @@ class Bridge:
                     self.pictures.clear()
                 self.pictures[(chat, mid, aid)] = where
                 shown["attachments"].append({"id": aid, "kind": "image", "name": name, "width": w, "height": h})
+        self.remember(chat, mid, shown)
+        return shown
+
+    def remember(self, chat, mid, shown):
         if chat:
             if len(self.shown) >= REMEMBERED:
                 self.shown.clear()
             self.shown[(chat, mid)] = shown
-        return shown
+
+    def look_up(self, author):
+        """The picture of a message's author: an app's is the plugin's app picture, a person's their Teams photo."""
+        if author.startswith(APP):
+            self.face("person", author, lambda: self.app_picture)
+        elif author and author != self.me:
+            self.face("person", author, lambda u=author: self.user_photo(u))
 
     def load(self, chat, top):
         got = self.ask(self.note.chat_messages, chat, top)
@@ -569,8 +847,8 @@ class Bridge:
         start = len(got) < top or top >= PAGES_MAX
         shown = [x for x in (self.convert(m, chat) for m in got) if x]
         call("chats.messages", space=chat, messages=shown, replace=True, start=start)
-        for person in {x["author_id"] for x in shown if x["author_id"] and x["author_id"] != self.me}:
-            self.face("person", person, lambda u=person: self.user_photo(u))
+        for person in {x["author_id"] for x in shown if not x.get("system")}:
+            self.look_up(person)
         self.status()
 
     def older(self, chat):
@@ -790,6 +1068,15 @@ class Bridge:
         elif event.kind in ("typing", "stop_typing"):
             if event.chat_id and event.sender_id and not event.from_me and any(c["id"] == event.chat_id for c in self.chats):
                 call("chats.typing", space=event.chat_id, person=event.sender_id, name=event.sender_name or "", on=event.kind == "typing")
+        elif event.kind == "other":
+            # Calls, meetings, people joining and leaving: OutNote passes them on only as they came.
+            raw = getattr(event, "raw", None)
+            raw = raw if isinstance(raw, dict) else {}
+            resource = raw.get("resource") if isinstance(raw.get("resource"), dict) else {}
+            if raw.get("resourceType") in ("NewMessage", "MessageUpdate") and str(resource.get("messagetype") or "").startswith(("Event/", "ThreadActivity/")):
+                shown = self.convert(from_live(resource, event.chat_id), event.chat_id)
+                if shown and event.chat_id in self.loaded:
+                    call("chats.messages", space=event.chat_id, messages=[shown])
         elif event.kind in ("message", "message_updated", "message_deleted"):
             shown = self.convert(event.message, event.chat_id)
             if shown and event.chat_id in self.loaded:
@@ -797,9 +1084,9 @@ class Bridge:
                 call("chats.messages", space=event.chat_id, messages=[shown])
             if event.kind == "message" and shown:
                 self.bump(event.chat_id, event.from_me)
-                if shown["author_id"] and shown["author_id"] != self.me:
-                    self.face("person", shown["author_id"], lambda u=shown["author_id"]: self.user_photo(u))
-                if not event.from_me and not shown["mine"] and any(c["id"] == event.chat_id for c in self.chats):
+                if not shown.get("system"):
+                    self.look_up(shown["author_id"])
+                if not event.from_me and not shown["mine"] and not shown.get("system") and any(c["id"] == event.chat_id for c in self.chats):
                     text = shown["text"] or ("[picture]" if shown.get("attachments") else "")
                     call("chats.notify", space=event.chat_id, text=text[:300], author=shown["author"], mention=mentions_me(event.message, self.me))
 
@@ -821,7 +1108,9 @@ class Bridge:
     def command(self, c):
         op, chat = c.get("op"), c.get("space")
         if op == "start":
-            self.start(bool(c.get("signin")), bool(c.get("avatars")))
+            self.start(bool(c.get("signin")), bool(c.get("avatars")), str(c.get("app_picture") or ""), c.get("strings"))
+        elif op == "strings":
+            self.strings(c.get("strings"))
         elif op == "paste":
             self.pasted.put(str(c.get("url") or ""))
         elif self.note is None:

@@ -4,12 +4,12 @@ Your Microsoft Teams chats in Webox: 1:1, group and meeting chats, with new mess
 [OutNote](https://github.com/PianoNic/OutNote), which needs no app registration and no administrator.
 
 By default they get a space of their own: a Teams icon in Webox's navigation (the rail, or the server bar in the Discord-like
-themes; a one-colour glyph that Webox draws in the colour of its other navigation icons) with a dot for unread chats, which opens a list of only your Teams chats. Switch off **Show in its own space** on the
+themes; a one-colour Teams-style silhouette, cut with SVG masks, that Webox draws in the colour of its other navigation icons) with a dot for unread chats, which opens a list of only your Teams chats. Switch off **Show in its own space** on the
 plugin's page in Settings > Plugins to list them with the Webex spaces under **Teams chats** instead.
 
-Needs Webox 0.9.0 or newer: `chats.provider` (drawn as a mask), external chats version 2 (`chats.reply`, `chats.edit`,
-`chats.delete`, `chats.react`, `chats.typing`, `chats.attachment`, `chats.notify`), `chats.avatar` and `plugin.data_dir` (docs/plugins.md in the Webox repository, "External
-chats"). On a Webox without external chats the plugin says so in a toast and does nothing.
+Needs Webox 0.10.0 or newer: `chats.provider` (drawn as a mask), external chats version 2 (`chats.reply`, `chats.edit`,
+`chats.delete`, `chats.react`, `chats.typing`, `chats.attachment`, `chats.notify`), `chats.avatar`, system rows
+(`chats.messages` version 2) and `plugin.data_dir` (docs/plugins.md in the Webox repository, "External chats"). On a Webox without external chats the plugin says so in a toast and does nothing.
 
 ## Set up
 
@@ -55,6 +55,15 @@ never asks for a password.
 - **Profile pictures** instead of initials: a person's Teams photo (Graph `/users/{id}/photos/64x64/$value`) for 1:1 chats
   and on their messages, a group chat's own picture from the chat service (`threadProperties.picture`), each looked up at
   most every 6 hours.
+- **What Teams posts by itself** shows as Teams shows it, from the chat service's own messages (`Event/Call`,
+  `RichText/Media_CallRecording`, `RichText/Media_Card`, `ThreadActivity/*`) or Graph's `eventDetail`:
+  - calls and meetings that start, end (with their length: "Meeting ended · 45 min") or are missed, people who join or
+    leave, and a new chat name are system rows (an icon and one line, as Webox's own);
+  - a recording or transcript is a small card: its title, and **Play recording** / **Open transcript** as a link of its own
+    that opens in your browser (a recording that failed or is still being made is a system row);
+  - cards of bots and apps (adaptive, hero and thumbnail cards) show their text, a part on each line, and their links.
+
+  Messages of an app or of Teams itself carry the app's name (or "Microsoft Teams") and an app picture instead of a person's.
 - **Desktop notifications** for new messages from others, as for Webex messages: Do not disturb, quiet hours and Webox's
   notification settings apply, nothing shows for the chat you have open, and a click opens the chat. A switch in the
   settings turns them off.
