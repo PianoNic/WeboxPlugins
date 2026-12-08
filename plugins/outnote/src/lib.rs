@@ -1,4 +1,5 @@
-//! OutNote: Microsoft Teams text chats in Webox, through the OutNote library (https://github.com/PianoNic/OutNote).
+//! OutNote: Microsoft Teams chats in Webox, through the OutNote library (https://github.com/PianoNic/OutNote): read, send, reply,
+//! edit, delete, react, typing, pictures and notifications (Webox's external chats, version 2).
 //!
 //! The library runs in a child process (bridge.py, child.rs): a frozen executable with Python and OutNote built into this plugin,
 //! so nothing has to be installed. It is started only while signed in or signing in. Webox shows the
@@ -14,6 +15,8 @@ use collabhost_plugin_api::{export_plugin, Host, Plugin, Schema, Values};
 use i18n::t;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// The OutNote version the bridge is written for.
 pub(crate) const OUTNOTE: &str = "2.3.1";
@@ -25,7 +28,11 @@ const ADDRESS: &str = "address";
 /// The only pages the sign-in dialog links to.
 const SIGNIN_PAGE: &str = "https://login.microsoftonline.com/";
 /// What the bridge may call in Webox.
-const CALLS: &[&str] = &["chats.spaces", "chats.messages"];
+const CALLS: &[&str] = &["chats.spaces", "chats.messages", "chats.typing", "chats.attachment", "chats.notify"];
+/// What Webox waits for an answer to (`chats.sent`).
+const ACTIONS: &[&str] = &["send", "reply", "edit", "delete", "react"];
+/// The settings switch for desktop notifications.
+const NOTIFY: &str = "notify";
 
 /// How Webox presents the chats (`chats.provider`, Webox 0.7 and later): in a space of their own under the service's name with
 /// this icon (an original "T" on a rounded square in Teams' purple, not Microsoft's logo), or under the heading among the Webex
@@ -74,7 +81,7 @@ pub(crate) fn say(line: &str) -> Option<Event> {
 
 /// `Host` on the bridge's reading thread. Webox's host methods are safe to call from any thread, and the thread is joined before
 /// `stop` returns.
-struct Webox(Host);
+struct Webox(Host, Arc<AtomicBool>);
 impl Webox {
     fn call(&self, method: &str, args: Value) { self.0.call(method, &args.to_string()); }
     fn on(&self, e: Event) {
@@ -96,6 +103,8 @@ impl Webox {
                     self.call("ui.dialog", json!({ "title": "Sign in to Microsoft Teams", "tabs": [{ "text": format!("{text}\n\n{}\n{detail}", t("Microsoft says:")) }] }));
                 }
             }
+            // Notifications only while they are switched on in the settings.
+            Event::Call { method, .. } if method == "chats.notify" && self.1.load(Ordering::Relaxed) => {}
             Event::Call { method, args } => self.call(&method, args),
             Event::Status { text, error } => self.call("chats.status", json!({ "text": text, "error": error })),
             Event::Sent { id, error } => self.call("chats.sent", if error.is_empty() { json!({ "id": id }) } else { json!({ "id": id, "error": error }) }),
@@ -104,7 +113,8 @@ impl Webox {
 }
 
 #[derive(Default)]
-pub struct OutNote { host: Option<Host>, python: String, dir: Option<PathBuf>, bridge: Option<Bridge> }
+pub struct OutNote { host: Option<Host>, python: String, dir: Option<PathBuf>, bridge: Option<Bridge>, /// Desktop notifications are switched off.
+    quiet: Arc<AtomicBool> }
 
 impl OutNote {
     fn signed_in(&self) -> bool { self.dir.as_ref().is_some_and(|d| d.join(TOKEN_FILE).is_file()) }
@@ -112,7 +122,7 @@ impl OutNote {
     fn run(&mut self, signin: bool) {
         self.end();
         let (Some(host), Some(dir)) = (self.host, self.dir.clone()) else { return };
-        let webox = Webox(host);
+        let webox = Webox(host, self.quiet.clone());
         let first = json!({ "op": "start", "signin": signin }).to_string();
         self.bridge = Some(Bridge::start(&self.python, dir, first, move |e| { let webox = &webox; webox.on(e) }));
     }
@@ -124,7 +134,7 @@ impl Plugin for OutNote {
     const AUTHOR: &'static str = "Webox";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const DESCRIPTION: &'static str = env!("CARGO_PKG_DESCRIPTION");
-    const EVENTS: &'static str = "chats.opened chats.read chats.send chats.older i18n.strings";
+    const EVENTS: &'static str = "chats.opened chats.read chats.send chats.older chats.reply chats.edit chats.delete chats.react chats.typing chats.attachment i18n.strings";
 
     fn start(&mut self, host: Host) {
         i18n::sync(host);
@@ -147,8 +157,8 @@ impl Plugin for OutNote {
         let op = name.strip_prefix("chats.")?;
         let mut v: Value = serde_json::from_str(payload).ok()?;
         v["op"] = op.into();
-        if !self.bridge.as_ref().is_some_and(|b| b.send(&v)) && op == "send" {
-            Webox(self.host?).on(Event::Sent { id: v["id"].as_str()?.into(), error: t("OutNote is not running.") });
+        if !self.bridge.as_ref().is_some_and(|b| b.send(&v)) && ACTIONS.contains(&op) {
+            Webox(self.host?, self.quiet.clone()).on(Event::Sent { id: v["id"].as_str()?.into(), error: t("OutNote is not running.") });
         }
         None
     }
@@ -159,11 +169,13 @@ impl Plugin for OutNote {
             .button("signin", "Sign in", "Opens Microsoft's sign-in page in your browser.")
             .password(ADDRESS, "Address after sign-in", "Paste the whole address of the empty Microsoft page the sign-in ends on. It is used once, then cleared.")
             .button("signout", "Sign out", "Deletes the saved sign-in from this computer.")
+            .toggle(NOTIFY, "Desktop notifications", "A notification for each new Teams message, as for Webex messages (Do not disturb and Webox's notification settings apply).", true)
             .section("Advanced", "OutNote is built into the plugin; there is nothing to install.")
             .text("python", "Use my own Python", "Only to try another OutNote: the full path of a Python 3.11 or newer that has OutNote 2.3.1. Empty: the built-in one.", ""))
     }
     fn settings_changed(&mut self, v: &Values) {
         self.python = v.text("python").unwrap_or("").to_string();
+        self.quiet.store(!v.bool(NOTIFY).unwrap_or(true), Ordering::Relaxed);
         // The address the browser sign-in ended on: to the waiting sign-in, then out of the settings.
         let address = v.text(ADDRESS).unwrap_or("").trim();
         if address.contains("code=") || address.contains("error=") {

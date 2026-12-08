@@ -35,3 +35,5 @@ Opening Microsoft's sign-in page in your browser…	Die Anmeldeseite von Microso
 2. At the end the browser shows an empty Microsoft page. Its address holds a one-time sign-in code, not your password.	2. Am Ende zeigt der Browser eine leere Microsoft-Seite. Ihre Adresse enthält einen einmaligen Anmeldecode, nicht Ihr Passwort.
 3. Copy the whole address from the address bar and paste it into "Address after sign-in" on this plugin's settings page.	3. Kopieren Sie die ganze Adresse aus der Adressleiste und fügen Sie sie auf der Einstellungsseite dieses Plugins in „Adresse nach der Anmeldung“ ein.
 Microsoft says:	Microsoft meldet:
+Desktop notifications	Desktop-Benachrichtigungen
+A notification for each new Teams message, as for Webex messages (Do not disturb and Webox's notification settings apply).	Eine Benachrichtigung für jede neue Teams-Nachricht, wie bei Webex-Nachrichten (Nicht stören und die Benachrichtigungseinstellungen von Webox gelten).

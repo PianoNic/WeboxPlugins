@@ -541,9 +541,17 @@ mod tests {
         writeln!(stdin, "{}", json!({ "op": "opened", "space": "c1" })).unwrap();
         let m = next(&method("chats.messages"));
         assert_eq!((&m["args"]["space"], &m["args"]["replace"], &m["args"]["start"]), (&json!("c1"), &json!(true), &json!(true)));
-        assert_eq!(m["args"]["messages"], json!([
+        let got = &m["args"]["messages"];
+        assert_eq!(got.as_array().unwrap()[1..], json!([
             { "id": "2", "author": "Me", "author_id": "me", "text": "Hi\n[file: plan.pdf]", "html": "<p>Hi \u{1f600}</p><p>[file: plan.pdf]</p>", "mine": true, "published_ms": 1796126520000i64, "edited": true },
-            { "id": "1", "author": "Anna Berg", "author_id": "u1", "text": "Hello & welcome", "html": "", "mine": false, "published_ms": 1796126460000i64, "edited": false }]));
+            { "id": "1", "author": "Anna Berg", "author_id": "u1", "text": "Hello & welcome", "html": "", "mine": false, "published_ms": 1796126460000i64, "edited": false }]).as_array().unwrap()[..]);
+        // A reply with a picture and reactions: the reply's own text, the quote kept, the picture an attachment (one on another
+        // host stays text and is never fetched), reactions from the chat service's emotions.
+        let r = &got[0];
+        assert_eq!((&r["id"], &r["text"], &r["reply_to"]), (&json!("4"), &json!("Nice"), &json!("2")));
+        assert!(r["html"].as_str().unwrap().starts_with("<blockquote") && r["html"].as_str().unwrap().ends_with("<p>Nice x</p>") && !r["html"].as_str().unwrap().contains("asm.skype"), "{r}");
+        assert_eq!(r["attachments"], json!([{ "id": "p0", "kind": "image", "name": "Image", "width": 200, "height": 100 }]));
+        assert_eq!(r["reactions"], json!([{ "emoji": "\u{1f44d}", "count": 2, "mine": true }, { "emoji": "\u{1f389}", "count": 1, "mine": false }]));
         // Opened and on screen: marked read once.
         writeln!(stdin, "{}", json!({ "op": "read", "space": "c1", "id": "2" })).unwrap();
         assert_eq!(next(&method("chats.spaces"))["args"]["spaces"][0]["unread"], false);
@@ -551,6 +559,40 @@ mod tests {
         writeln!(stdin, "{}", json!({ "op": "send", "space": "c1", "id": "s1", "text": "On my way; $(x) \"q\" ü" })).unwrap();
         assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s1" }));
         assert_eq!(next(&method("chats.messages"))["args"]["messages"][0]["text"], "On my way; $(x) \"q\" ü");
+        // A reply: Teams' reference to the message answered (the stand-in checks its shape), then the text.
+        writeln!(stdin, "{}", json!({ "op": "reply", "space": "c1", "id": "s4", "parent": "1", "text": "Yes & no\nok" })).unwrap();
+        assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s4" }));
+        let r = next(&method("chats.messages"));
+        assert_eq!((&r["args"]["messages"][0]["reply_to"], &r["args"]["messages"][0]["mine"]), (&json!("1"), &json!(true)));
+        // Edit: done, then the message as Teams has it now.
+        writeln!(stdin, "{}", json!({ "op": "edit", "space": "c1", "id": "s5", "message": "2", "text": "Hi again" })).unwrap();
+        assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s5" }));
+        let e = &next(&method("chats.messages"))["args"]["messages"][0];
+        assert_eq!((&e["id"], &e["text"], &e["edited"]), (&json!("2"), &json!("Hi again"), &json!(true)));
+        writeln!(stdin, "{}", json!({ "op": "edit", "space": "c1", "id": "s6", "message": "fail", "text": "x" })).unwrap();
+        assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s6", "text": "Microsoft Teams refused the request ({n}).", "n": 403 }));
+        // Reactions: Teams' name for its classic ones, the emoji for others; the message comes back with them.
+        writeln!(stdin, "{}", json!({ "op": "react", "space": "c1", "id": "s7", "message": "1", "emoji": "\u{1f44d}", "on": true })).unwrap();
+        assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s7" }));
+        assert_eq!(next(&method("chats.messages"))["args"]["messages"][0]["reactions"], json!([{ "emoji": "\u{1f44d}", "count": 1, "mine": true }]));
+        writeln!(stdin, "{}", json!({ "op": "react", "space": "c1", "id": "s8", "message": "1", "emoji": "\u{1f389}", "on": false })).unwrap();
+        assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s8" }));
+        // Delete: shown as deleted.
+        writeln!(stdin, "{}", json!({ "op": "delete", "space": "c1", "id": "s9", "message": "2" })).unwrap();
+        assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s9" }));
+        let d = &next(&method("chats.messages"))["args"]["messages"][0];
+        assert_eq!((&d["id"], &d["deleted"], &d["text"], &d["published_ms"]), (&json!("2"), &json!(true), &json!(""), &json!(1796126520000i64)));
+        // A picture: fetched from Teams' object store with the chat service's token, handed over as base64; one never listed is not.
+        writeln!(stdin, "{}", json!({ "op": "attachment", "space": "c1", "message": "4", "attachment": "p0" })).unwrap();
+        let p = next(&method("chats.attachment"));
+        assert_eq!(p["args"], json!({ "space": "c1", "message": "4", "attachment": "p0", "data": "iVBORyBwaWN0dXJl" }));
+        writeln!(stdin, "{}", json!({ "op": "attachment", "space": "c1", "message": "4", "attachment": "p9" })).unwrap();
+        assert_eq!(next(&method("chats.attachment"))["args"]["error"], "unknown");
+        // Typing: mine goes to Teams; then Anna types and writes, with a mention: shown, and a notification.
+        writeln!(stdin, "{}", json!({ "op": "typing", "space": "c1", "on": true })).unwrap();
+        assert_eq!(next(&method("chats.typing"))["args"], json!({ "space": "c1", "person": "u1", "name": "Anna Berg", "on": true }));
+        assert_eq!(next(&method("chats.notify"))["args"], json!({ "space": "c1", "text": "Hey Me", "author": "Anna Berg", "mention": true }));
+        for m in ["chats.typing", "chats.attachment", "chats.notify"] { assert!(say(&json!({ "event": "call", "method": m, "args": {} }).to_string()).is_some(), "{m}"); }
         // A 429: said, and nothing is asked again before the named time.
         writeln!(stdin, "{}", json!({ "op": "send", "space": "c1", "id": "s2", "text": "throttle" })).unwrap();
         assert_eq!(next(&|v| v["event"] == "sent"), json!({ "event": "sent", "id": "s2", "text": "Microsoft Teams is limiting requests. Try again in {n} s.", "n": 45 }));
