@@ -212,25 +212,23 @@ fn hline<const CH: usize>(line: &[u32], xs: &[(usize, usize, u32)], out: &mut [u
 
 /// What goes behind the person.
 pub enum Behind<'a> {
-    /// The frame itself, blurred: shrunk by 8, blurred, sampled back.
+    /// The frame itself without the person, blurred (`blurred_behind`).
     Blur(Small),
     /// A picture of the frame's size (RGBA, tightly packed).
     Picture(&'a [u8]),
 }
 
-/// Lays the person (mask 0..255, `mw` x `mh`, 255 = person) over `behind`.
-pub fn composite(img: &mut Img, mask: &[u8], mw: usize, mh: usize, behind: &Behind) {
-    let (mx, my) = (axis(img.w, mw), axis(img.h, mh));
+/// Lays the person over `behind`: `alpha` is the person mask at the frame's size (0..255, 255 = person, row by row).
+pub fn composite(img: &mut Img, alpha: &[u8], behind: &Behind) {
     let grid = if let Behind::Blur(s) = behind { Some(s.grid(img.w, img.h)) } else { None };
     let w = img.w;
     par_rows(img, |band, y0| {
-        let mut mline = vec![0u32; mw];
         let mut line = vec![0u32; if let Behind::Blur(s) = behind { s.w * 3 } else { 0 }];
-        let (mut mrow, mut brow) = (vec![0u8; w], vec![0u8; w * 4]);
+        let mut brow = vec![0u8; w * 4];
         for y in 0..band.h {
             let fy = y0 + y;
-            vrow(mask, mw, my[fy], &mut mline);
-            hline::<1>(&mline, &mx, &mut mrow);
+            let arow = &alpha[fy * w..(fy + 1) * w];
+            if arow.iter().all(|&a| a == 255) { continue; }
             // the background row as RGBA, either scaled up from the blurred copy or straight from the picture
             let bg: &[u8] = match (behind, &grid) {
                 (Behind::Blur(s), Some((xs, ys))) => {
@@ -243,7 +241,7 @@ pub fn composite(img: &mut Img, mask: &[u8], mw: usize, mh: usize, behind: &Behi
                 (Behind::Picture(b), _) => &b[fy * w * 4..(fy + 1) * w * 4],
                 _ => return,
             };
-            for ((p, b), &a) in band.row(y).as_chunks_mut::<4>().0.iter_mut().zip(bg.as_chunks::<4>().0.iter()).zip(&mrow) {
+            for ((p, b), &a) in band.row(y).as_chunks_mut::<4>().0.iter_mut().zip(bg.as_chunks::<4>().0.iter()).zip(arow) {
                 if a == 255 { continue; }
                 let (a, na) = (a as u32, 255 - a as u32);
                 for c in 0..3 { p[c] = ((p[c] as u32 * a + b[c] as u32 * na + 127) / 255) as u8; }
@@ -252,11 +250,63 @@ pub fn composite(img: &mut Img, mask: &[u8], mw: usize, mh: usize, behind: &Behi
     });
 }
 
-/// The blurred background of `img`: shrunk by 8, then blurred with a radius of `strength` (1..=8) small pixels.
-pub fn blurred(img: &Img, strength: usize) -> Small {
-    let mut s = Small::of(img, 8);
-    s.blur(strength.clamp(1, 8), 2);
+/// The blurred background of `img` for the person mask `alpha` (frame size): shrunk by 8, then blurred with a radius of
+/// `strength` (1..=8) small pixels, three box passes (close to a Gaussian). Each pixel counts by how much it is background
+/// (blur of colour x weight, divided by the blur of the weight), so the person's colours do not smear into the room as a
+/// halo, and the room is carried in behind the person's edge. Where no background is near at all it falls back to the plain
+/// blur.
+pub fn blurred_behind(img: &Img, alpha: &[u8], strength: usize) -> Small {
+    const K: usize = 8;
+    let mut s = Small::of(img, K);
+    let (w, h) = (s.w, s.h);
+    let k = K.min(img.w).min(img.h).max(1);
+    let mut wgt = vec![0u32; w * h];
+    for (sy, out) in wgt.chunks_exact_mut(w).enumerate() {
+        for y in sy * k..sy * k + k {
+            let row = &alpha[y * img.w..y * img.w + w * k];
+            for (o, blk) in out.iter_mut().zip(row.chunks_exact(k)) { *o += blk.iter().map(|&a| 255 - a as u32).sum::<u32>(); }
+        }
+    }
+    let norm = 1.0 / (k * k * 255) as f32;
+    let mut pm: Vec<f32> = Vec::with_capacity(w * h * 4);
+    let mut plain: Vec<f32> = Vec::with_capacity(w * h * 3);
+    for (p, &g) in s.px.chunks_exact(3).zip(&wgt) {
+        let g = g as f32 * norm;
+        pm.extend_from_slice(&[p[0] as f32 * g, p[1] as f32 * g, p[2] as f32 * g, g]);
+        plain.extend_from_slice(&[p[0] as f32, p[1] as f32, p[2] as f32]);
+    }
+    let r = strength.clamp(1, 8);
+    for _ in 0..3 { box_f32(&mut pm, w, h, 4, r); box_f32(&mut plain, w, h, 3, r); }
+    for ((o, m), q) in s.px.chunks_exact_mut(3).zip(pm.chunks_exact(4)).zip(plain.chunks_exact(3)) {
+        // full trust in the weighted colour from 10 % background around the pixel; less, blended into the plain blur
+        let t = (m[3] / 0.1).min(1.0);
+        for c in 0..3 {
+            let v = if m[3] > 1e-4 { m[c] / m[3] } else { q[c] };
+            o[c] = (v * t + q[c] * (1.0 - t) + 0.5).clamp(0.0, 255.0) as u8;
+        }
+    }
     s
+}
+
+/// Box blur of radius `r` over a `w` x `h` image of `ch` interleaved float channels (edges repeat the outermost pixel).
+pub fn box_f32(d: &mut [f32], w: usize, h: usize, ch: usize, r: usize) {
+    if r == 0 || w == 0 || h == 0 { return; }
+    let norm = 1.0 / (2 * r + 1) as f32;
+    let mut line = vec![0f32; w.max(h) * ch];
+    // one line of `n` pixels, `step` floats apart, starting at `first`
+    let mut pass = |d: &mut [f32], n: usize, first: usize, step: usize| {
+        for i in 0..n { line[i * ch..i * ch + ch].copy_from_slice(&d[first + i * step..first + i * step + ch]); }
+        let at = |i: isize, c: usize| line[i.clamp(0, n as isize - 1) as usize * ch + c];
+        for c in 0..ch {
+            let mut s: f32 = (-(r as isize)..=r as isize).map(|i| at(i, c)).sum();
+            for i in 0..n {
+                d[first + i * step + c] = s * norm;
+                s += at(i as isize + r as isize + 1, c) - at(i as isize - r as isize, c);
+            }
+        }
+    };
+    for y in 0..h { pass(d, w, y * w * ch, ch); }
+    for x in 0..w { pass(d, h, x * ch, w * ch); }
 }
 
 #[cfg(test)]
@@ -355,24 +405,65 @@ mod tests {
 
     #[test]
     fn composite_puts_the_person_over_the_background() {
-        // mask: left half person, right half background
-        let mask: Vec<u8> = (0..8 * 4).map(|i| if i % 8 < 4 { 255 } else { 0 }).collect();
+        // mask: left 7 columns person, column 7 half, the rest background
+        let mask: Vec<u8> = (0..16 * 8).map(|i| match i % 16 { 0..7 => 255, 7 => 128, _ => 0 }).collect();
         let (mut v, stride) = frame(16, 8, |_, _| [200, 10, 10]);
         let pic: Vec<u8> = [10u8, 200, 10, 255].repeat(16 * 8);
-        composite(&mut Img { w: 16, h: 8, stride, px: &mut v }, &mask, 8, 4, &Behind::Picture(&pic));
+        composite(&mut Img { w: 16, h: 8, stride, px: &mut v }, &mask, &Behind::Picture(&pic));
         assert_eq!(at(&v, stride, 1, 3), [200, 10, 10]);
         assert_eq!(at(&v, stride, 14, 3), [10, 200, 10]);
-        // in between: a blend
-        let mid = at(&v, stride, 8, 3);
-        assert!(mid[0] > 10 && mid[0] < 200, "{mid:?}");
-        // blur behind: the background side becomes the blurred frame (here the same flat colour)
+        // the soft edge: a blend in proportion to the alpha
+        assert_eq!(at(&v, stride, 7, 3), [105, 105, 10]);
+        // blur behind with no person: the background becomes the blurred frame
         let (mut v, stride) = frame(64, 32, |x, _| if x < 32 { [255, 0, 0] } else { [0, 0, 255] });
         let img = Img { w: 64, h: 32, stride, px: &mut v };
-        let bg = blurred(&img, 2);
+        let bg = blurred_behind(&img, &[0u8; 64 * 32], 2);
         let mut px = v.clone();
-        composite(&mut Img { w: 64, h: 32, stride, px: &mut px }, &[0u8; 4], 2, 2, &Behind::Blur(bg));
+        composite(&mut Img { w: 64, h: 32, stride, px: &mut px }, &[0u8; 64 * 32], &Behind::Blur(bg));
         let edge = at(&px, stride, 31, 16);
         assert!(edge[0] < 250 && edge[2] > 5, "blurred across the edge: {edge:?}");
         assert!(at(&px, stride, 0, 16)[0] > 200, "far from the edge it stays red");
+    }
+
+    /// The blur behind the person leaves the person's colours out: no halo of them around the person, and the room's
+    /// colour carried in behind them.
+    #[test]
+    fn blur_leaves_the_person_out() {
+        let (w, h) = (256, 128);
+        // a white person (x 96..160) in a dark blue room
+        let person = |x: usize| (96..160).contains(&x);
+        let (mut v, stride) = frame(w, h, |x, _| if person(x) { [250, 250, 250] } else { [10, 20, 90] });
+        let alpha: Vec<u8> = (0..w * h).map(|i| if person(i % w) { 255 } else { 0 }).collect();
+        let img = Img { w, h, stride, px: &mut v };
+        let s = blurred_behind(&img, &alpha, 4);
+        // right next to the person (and behind them) the blurred background stays the room's colour
+        for x in [90usize, 100, 128] {
+            let i = (h / 16 * s.w + x / 8) * 3;
+            assert!(s.px[i] < 20 && s.px[i + 2] > 80, "x {x}: {:?}", &s.px[i..i + 3]);
+        }
+        // the old, unweighted blur bleeds white into it
+        let mut plain = Small::of(&img, 8);
+        plain.blur(4, 3);
+        let i = (h / 16 * plain.w + 90 / 8) * 3;
+        assert!(plain.px[i] > 60, "{:?}", &plain.px[i..i + 3]);
+        // all person: no background anywhere, falls back to the plain blur
+        let s = blurred_behind(&img, &vec![255u8; w * h], 4);
+        assert!(s.px.iter().zip(&plain.px).all(|(a, b)| a.abs_diff(*b) <= 3));
+    }
+
+    #[test]
+    fn float_box_filter() {
+        // a step in channel 0, a constant in channel 1
+        let (w, h) = (9, 3);
+        let mut d: Vec<f32> = (0..w * h).flat_map(|i| [if i % w < 4 { 0.0 } else { 1.0 }, 0.5]).collect();
+        box_f32(&mut d, w, h, 2, 1);
+        let row: Vec<f32> = (0..w).map(|x| d[(w + x) * 2]).collect();
+        let want = [0.0, 0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0, 1.0, 1.0];
+        assert!(row.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-5), "{row:?}");
+        assert!(d.chunks(2).all(|p| (p[1] - 0.5).abs() < 1e-6));
+        // radius larger than the image: everything becomes the (edge-weighted) mean, no panic
+        let mut d = vec![1.0f32, 3.0];
+        box_f32(&mut d, 2, 1, 1, 5);
+        assert!(d.iter().all(|v| (1.0..=3.0).contains(v)));
     }
 }
