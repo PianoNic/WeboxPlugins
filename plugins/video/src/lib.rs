@@ -17,7 +17,6 @@ mod bench;
 use collabhost_plugin_api::{export_plugin, json_str, CameraFilter, Frame, Host, Plugin, Schema, Values};
 use fx::{Behind, Img};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 const VIDEO_EXT: &[&str] = &["mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv"];
 const PICTURE_EXT: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
@@ -70,7 +69,8 @@ struct Pipe {
     /// Started when a background effect is on (dropped, with its thread, when it goes off); `failed` = logged once.
     seg: Option<seg::Worker>,
     failed: bool,
-    smooth: seg::Smoother,
+    /// The person mask, at the frame's size in `matte.alpha`.
+    matte: seg::Matte,
     gain: f32,
     clip: Option<Clip>,
     label: Option<text::Label>,
@@ -78,7 +78,7 @@ struct Pipe {
 
 impl Pipe {
     fn new(host: Host, cfg: Arc<Mutex<Cfg>>) -> Pipe {
-        Pipe { host, cfg, seg: None, failed: false, smooth: seg::Smoother::new(0.6), gain: 1.0, clip: None, label: None }
+        Pipe { host, cfg, seg: None, failed: false, matte: seg::Matte::default(), gain: 1.0, clip: None, label: None }
     }
 
     fn process(&mut self, f: &mut Frame) {
@@ -91,20 +91,20 @@ impl Pipe {
         if !fx::is_identity(&lut) { fx::apply_lut(&mut img, &lut); }
         // 2. background
         let bg = c.background();
-        let mask = if bg != Bg::Off { self.mask(&img) } else { self.smooth.reset(); self.seg = None; false };
+        let mask = if bg != Bg::Off { self.mask(&img) } else { self.matte.reset(); self.seg = None; false };
         if mask {
             match bg {
-                Bg::Blur => { let b = fx::blurred(&img, c.blur); fx::composite(&mut img, &self.smooth.alpha, seg::W, seg::H, &Behind::Blur(b)); }
+                Bg::Blur => { let b = fx::blurred_behind(&img, &self.matte.alpha, c.blur); fx::composite(&mut img, &self.matte.alpha, &Behind::Blur(b)); }
                 Bg::Picture | Bg::Video => if self.background(&c.bg_file, img.w, img.h) {
                     let px = &self.clip.as_ref().map_or(&[][..], |c| &c.px[..]);
-                    fx::composite(&mut img, &self.smooth.alpha, seg::W, seg::H, &Behind::Picture(px));
+                    fx::composite(&mut img, &self.matte.alpha, &Behind::Picture(px));
                 },
                 Bg::Off => {}
             }
         }
         if bg == Bg::Off || !matches!(bg, Bg::Picture | Bg::Video) { self.close_clip(); }
         // 3. soft focus, on the person only when there is a mask
-        if c.soften > 0.0 { fx::soften(&mut img, c.soften, mask.then(|| (&self.smooth.alpha[..], seg::W, seg::H))); }
+        if c.soften > 0.0 { let (w, h) = (img.w, img.h); fx::soften(&mut img, c.soften, mask.then(|| (&self.matte.alpha[..], w, h))); }
         // 4. mirror (before the name, which must stay readable)
         if c.mirror { fx::mirror(&mut img); }
         // 5. name
@@ -114,23 +114,20 @@ impl Pipe {
         }
     }
 
-    /// Updates the person mask (`self.smooth.alpha`) from the segmentation thread; false when there is none (the model failed
-    /// to load: logged once, the background effect stays off).
+    /// Updates the person mask (`self.matte.alpha`, frame size) from the segmentation thread; false when there is none (the
+    /// model failed to load: logged once, the background effect stays off).
     fn mask(&mut self, img: &Img) -> bool {
         let w = self.seg.get_or_insert_with(seg::Worker::start);
-        let mut m = w.step(img.px, img.w, img.h, img.stride);
-        // the first frames: wait a little for the first mask; until then the whole picture counts as background, so the room
-        // never shows while the model loads
-        if m.is_none() && self.smooth.alpha.is_empty() { m = w.wait(Duration::from_millis(12)); }
+        self.matte.prepare(img);
+        // the mask of this very frame when the model makes it in time, so it lines up with the picture when you move
+        let frame = self.matte.wants_inference().then_some((&self.matte.input[..], &self.matte.lum[..]));
+        if let Some(m) = w.run(frame, seg::WAIT) { self.matte.update(&m); }
         if let Some(e) = &w.failed {
             if !self.failed { self.host.log(&i18n::t("Segmentation: {e}").replace("{e}", e)); self.failed = true; }
             return false;
         }
-        match m {
-            Some(m) => { self.smooth.update(&m); }
-            None if self.smooth.alpha.is_empty() => self.smooth.alpha = vec![0; seg::W * seg::H],
-            None => {}
-        }
+        // until the first mask the whole picture counts as background, so the room never shows while the model loads
+        self.matte.upsample(img);
         true
     }
 
